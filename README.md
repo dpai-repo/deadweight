@@ -46,6 +46,7 @@ src/
   audio.js     all-synth WebAudio engine
   barks.js     ship AI voice
   combat.js    DART AI, guns, subsystems, shatter, population (C container)
+  clamp.js     M2 capture: hold-to-clamp channel, tow physics + penalties
   render.js    projection, clipping, glow buckets, solids, scene primitives (VIEW)
   hud.js       cockpit HUD + combat HUD
   ui.js        tuning panel, overlays, loadout selection    (I container)
@@ -55,7 +56,7 @@ src/
 Dependency direction is acyclic:
 
 ```
-math → config → state → world → audio → barks → combat → render → hud → ui → main
+math → config → state → world → audio → barks → combat → clamp → render → hud → ui → main
 ```
 
 `main.js` owns all DOM/event wiring so `ui` never imports `main` — that keeps the
@@ -111,9 +112,16 @@ strips `import`/`export`, so only `test:modules` catches module-graph mistakes.
 | LMB / F | fire |
 | Tab | cycle target |
 | G | swap BOLTS / ION |
+| **C (hold)** | clamp a disabled hulk — needs <48m and relative speed <26 u/s |
+| **X** | release the tow |
 | T | live tuning panel |
 | H | help · **M** mute · **R** reset |
 
 **The joust:** turn rate peaks at corner speed (50% throttle). Boost past, cut
 throttle, pitch 180°, re-merge. BOLTS kill hull; ION kills engines and leaves the
-target drifting — the capture hook, arriving in M2.
+target drifting.
+
+**The capture (M2):** disable with ion, close to <48m, match speed, then hold **C**
+for 4 seconds while everything else is still shooting at you. Success clamps the
+hulk and credits salvage — but the tow costs **40% turn authority, 30% top speed,
+and your afterburner entirely**. You cannot run from a fight carrying a ship.

@@ -29,13 +29,17 @@ export function renderCombat(){
   for(const e of enemies){
     const d=vlen(vsub(e.pos,ship.pos));
     if(d>2400)continue;
-    const dis=e.state==='disabled';
-    const col=e.flash>0?'#ffffff':(dis?'#6f7f8a':'#ff8c3a');
-    const alpha=dis?0.6:0.95;
+    const dis=e.state==='disabled', tow=e.state==='towed';
+    const col=e.flash>0?'#ffffff':(tow?'#7dffa8':(dis?'#6f7f8a':'#ff8c3a'));
+    const alpha=(dis||tow)?0.6:0.95;
+    if(tow){
+      // tow line from our nose to the hulk
+      seg3(vadd(ship.pos,vscale(VIEW.camB.f,6)),e.pos,'#7dffa8',1.2,0.5);
+    }
     if(params.solid)drawSolid(e,e.pos,e.r,col,'#050302',1.2,alpha,e.q);
     else drawWire(e,e.pos,e.r,col,1.2,alpha,e.q);
-    /* engine glow: a live thruster tick, dark when disabled */
-    if(!dis){
+    /* engine glow: a live thruster tick, dark when disabled or towed */
+    if(!dis&&!tow){
       const ep=enginePos(e), c=toCam(ep);
       if(c.z>NEAR){
         const p=proj(c), s=2.5*VIEW.DPR;

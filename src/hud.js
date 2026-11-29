@@ -9,6 +9,7 @@ import { barkState } from './barks.js';
 import { C, currentTarget, leadTime } from './combat.js';
 import { NEAR, VIEW, bucketSeg, flushBuckets, proj, toCam, vtext } from './render.js';
 import { I } from './ui.js';
+import { CLAMP, CLAMP_RANGE, CLAMP_TIME, clampInfo, towing } from './clamp.js';
 
 export function renderCombatHUD(A){
   const cx=VIEW.W/2+VIEW.shX, cy=VIEW.H/2+VIEW.shY;
@@ -85,9 +86,36 @@ export function renderCombatHUD(A){
   vtext(C.overheated?'OVERHEAT':'HEAT',wx+6*VIEW.DPR,wy+41*VIEW.DPR,8,C.overheated?red:dim,A(0.8),'right');
 
   /* tally */
-  vtext('KILLS '+String(C.kills).padStart(2,'0')+'   DISABLED '+String(C.disabledCount).padStart(2,'0'),
-        20*VIEW.DPR,54*VIEW.DPR,10,C.kills||C.disabledCount?green:dim,A(0.85));
-  vtext('[LMB/F] FIRE  [TAB] TARGET  [G] SWAP GUN',20*VIEW.DPR,70*VIEW.DPR,8,dim,A(0.6));
+  vtext('KILLS '+String(C.kills).padStart(2,'0')+'   DISABLED '+String(C.disabledCount).padStart(2,'0')
+        +'   CAPTURED '+String(CLAMP.captures).padStart(2,'0'),
+        20*VIEW.DPR,54*VIEW.DPR,10,(C.kills||C.disabledCount||CLAMP.captures)?green:dim,A(0.85));
+  vtext('[LMB/F] FIRE  [TAB] TARGET  [G] SWAP GUN  [C] CLAMP  [X] RELEASE',20*VIEW.DPR,70*VIEW.DPR,8,dim,A(0.6));
+  if(CLAMP.salvage>0)
+    vtext('SALVAGE '+CLAMP.salvage+' cr',20*VIEW.DPR,86*VIEW.DPR,10,amber,A(0.85));
+
+  /* ---- clamp: eligibility prompt, channel ring, tow status ---- */
+  const ci=clampInfo();
+  if(towing()){
+    vtext('TOWED · '+(CLAMP.towed?CLAMP.towed.name:''),cx,VIEW.H*0.13,12,green,A(0.9),'center');
+    vtext('HANDLING -40% TURN / -30% SPEED · AFTERBURNER INHIBITED · [X] RELEASE',
+          cx,VIEW.H*0.13+16*VIEW.DPR,8,dim,A(0.75),'center');
+  }else if(ci.e&&ci.e.state==='disabled'){
+    const col=ci.ok?green:amber;
+    vtext(ci.reason,cx,VIEW.H*0.76,12,col,A(0.9),'center');
+    if(ci.ok&&ci.dist!=null)
+      vtext(Math.round(ci.dist)+'m · REL '+Math.round(ci.rel)+' u/s',cx,VIEW.H*0.76+16*VIEW.DPR,9,dim,A(0.75),'center');
+  }
+  if(CLAMP.progress>0){
+    const rr=34*VIEW.DPR, segs=32, done=Math.floor(CLAMP.progress*segs);
+    for(let i=0;i<segs;i++){
+      const a1=(i/segs)*Math.PI*2-Math.PI/2, a2=((i+0.6)/segs)*Math.PI*2-Math.PI/2;
+      bucketSeg(cx+Math.cos(a1)*rr,cy+Math.sin(a1)*rr,
+                cx+Math.cos(a2)*rr,cy+Math.sin(a2)*rr,
+                i<done?green:dim,2,A(i<done?0.95:0.35));
+    }
+    flushBuckets();
+    vtext('CLAMPING '+Math.round(CLAMP.progress*100)+'%',cx,cy+rr+16*VIEW.DPR,11,green,A(0.95),'center');
+  }
 
   /* RCS interlock warning — the hull's own excuse */
   if(ship.strafe&&rcsLocked()){

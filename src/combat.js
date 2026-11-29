@@ -141,6 +141,7 @@ export function updateGuns(dt){
 }
 
 export function updateEnemy(e,dt){
+  if(e.state==='towed')return;   // clamp.js owns towed hulks
   e.t+=dt; e.stateT+=dt; e.flash=Math.max(0,e.flash-dt);
   const toP=vsub(ship.pos,e.pos), dist=vlen(toP);
   noteDisabled(e);
@@ -217,7 +218,7 @@ export function updateCombat(dt){
     if(s.owner==='p'){
       const w=WEAPONS[s.kind];
       for(const e of enemies){
-        if(e.dead)continue;
+        if(e.dead||e.state==='towed')continue;   // don't shoot your own tow
         /* hull sphere + a separate engine sub-sphere at the tail.
            Testing the engine sphere directly is what makes ion precision
            work: a shot through the tail counts even though its closest
@@ -256,7 +257,7 @@ export function updateCombat(dt){
   for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1);
   /* keep the practice populated — drifting hulks don't hold a slot,
      so disabling with ion brings in a fresh threat instead of a dead pocket */
-  const active=enemies.filter(e=>e.state!=='disabled').length;
+  const active=enemies.filter(e=>e.state!=='disabled'&&e.state!=='towed').length;
   if(active<params.darts){
     C.respawnT-=dt;
     if(C.respawnT<=0){spawnDart();C.respawnT=3.5;}

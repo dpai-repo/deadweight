@@ -347,6 +347,73 @@ T('darts=0 clears the pocket', dw.enemies.length===0);
 step(120);
 T('darts=0 stays empty', dw.enemies.length===0);
 
+/* ---- M2: clamp channel + tow ---- */
+function station(){                       // park the ship, no drift
+  reset(); ship.throttle=0; ship.speed=0;
+  Object.assign(ship.vel,{x:0,y:0,z:0});
+}
+function makeHulk(dist){
+  station(); params.darts=1; dw.resetCombat(); dw.resetClamp();
+  const e=dw.enemies[0];
+  Object.assign(e.pos,{x:ship.pos.x,y:ship.pos.y,z:ship.pos.z+dist});
+  Object.assign(e.vel,{x:0,y:0,z:0});
+  e.engines=0;
+  params.darts=0;                         // no respawn mid-fixture
+  step(1);                                // register DISABLED
+  for(let i=0;i<dw.enemies.length && dw.target!==e;i++) dw.cycleTarget();
+  return e;
+}
+station(); params.darts=1; dw.resetCombat(); dw.resetClamp();
+T('clamp refuses a live target', /ENGINES LIVE/.test(dw.clampInfo().reason));
+let h=makeHulk(200);
+T('clamp refuses out of range', !dw.clampInfo().ok && /CLOSING/.test(dw.clampInfo().reason));
+h=makeHulk(30);
+Object.assign(h.vel,{x:60,y:0,z:0});
+T('clamp demands speed match', !dw.clampInfo().ok && /MATCH SPEED/.test(dw.clampInfo().reason));
+h=makeHulk(30);
+T('clamp eligible when close and matched', dw.clampInfo().ok);
+T('no tow initially', !dw.towing() && dw.towPenalty().turn===1);
+key('KeyC'); step(60);
+T('channel progresses while held', dw.CLAMP.progress>0.2 && dw.CLAMP.progress<0.5);
+key('KeyC',false); step(60);
+T('releasing collapses the channel', dw.CLAMP.progress===0);
+h=makeHulk(30);
+key('KeyC'); step(60);
+Object.assign(h.pos,{x:ship.pos.x+400,y:ship.pos.y,z:ship.pos.z});
+step(90); key('KeyC',false);
+T('leaving range breaks the channel', dw.CLAMP.progress===0 && !dw.towing());
+h=makeHulk(30);
+const cap0=dw.CLAMP.captures;
+key('KeyC'); step(252); key('KeyC',false);   // 4.2s > 4.0s channel
+T('holding C completes the capture', dw.towing() && dw.CLAMP.captures===cap0+1);
+T('capture credits salvage', dw.CLAMP.salvage>0);
+T('captured hulk is marked towed', h.state==='towed');
+const pen=dw.towPenalty();
+T('tow cuts turn authority', Math.abs(pen.turn-0.6)<1e-9);
+T('tow cuts top speed', Math.abs(pen.speed-0.7)<1e-9);
+T('tow inhibits afterburner', pen.boost===false);
+key('ShiftLeft'); step(30);
+T('afterburner will not light under tow', !ship.boosting);
+key('ShiftLeft',false);
+ship.throttle=1; step(400);
+T('towed top speed is capped ~84 (got '+ship.speed.toFixed(0)+')', ship.speed<90 && ship.speed>70);
+step(120);
+const towDist=len(sub(h.pos,ship.pos));
+T('hulk trails behind at tow distance ('+towDist.toFixed(0)+'m)', towDist>20 && towDist<45);
+const behind=(function(){ const f=dw.basis().f; const r=norm(sub(h.pos,ship.pos));
+  return f.x*r.x+f.y*r.y+f.z*r.z; })();
+T('hulk is behind, not ahead (dot='+behind.toFixed(2)+')', behind<-0.5);
+const hullBefore=h.hull;
+shootAt(h.pos,'bolts','p');
+T('own tow is immune to your fire', h.hull===hullBefore && !h.dead);
+params.darts=1; step(300);
+T('towed hulk does not hold a population slot', dw.enemies.filter(x=>x.state!=='disabled'&&x.state!=='towed').length>=1);
+T('release drops the tow', dw.releaseTow() && !dw.towing());
+T('released hulk drifts disabled again', h.state==='disabled');
+T('penalties restored after release', dw.towPenalty().turn===1 && dw.towPenalty().boost===true);
+dw.resetClamp();
+T('resetClamp clears capture state', dw.CLAMP.captures===0 && dw.CLAMP.salvage===0 && !dw.towing());
+
 /* ---- panel wiring ---- */
 els.s_drift.value='1.2';
 for(const f of els.s_drift.__h.input||[]) f({});

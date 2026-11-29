@@ -308,8 +308,16 @@ math → config → state → world → audio → barks → combat → render �
   interlock with its own excuse, DARTS 0–3 practice slider.
   *Acceptance: the first merge feels like a dogfight, not target practice.*
   **Awaiting pilot playtest.**
-- **M2 — the loop.** Full roster, contract board → loadout → hunt →
-  salvage → upgrade, clamp channel + tow, eject penalty, energy pips.
+- **M2 — the loop.** *In progress on branch `m2-clamp`.*
+  - **✅ Clamp + tow (built, 120/120 tests).** Hold `C` for 4s on a DISABLED
+    hulk within 48m with relative speed <26 u/s. Channel collapses if you
+    drift out, overspeed, or light the burner. Success → hulk towed 30m
+    behind (velocity-feedforward station-keeping), salvage credited,
+    **-40% turn / -30% top speed / afterburner inhibited**. `X` releases.
+    Towed hulks are immune to your own fire and don't hold a population
+    slot, so the pocket keeps flowing while you haul.
+  - ⬜ Contract board → payout → upgrade, eject penalty, energy pips,
+    full roster (gunship, ring platform).
 - **M3 — the world.** Aces + threat budgets, WANTED ALIVE contracts,
   signature modules, capture-alive polish, audio/juice pass,
   (stretch) capital-ship contract.

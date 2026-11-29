@@ -10,6 +10,7 @@ import { C, currentTarget, cycleTarget, debris, enemies, enginePos, killDart, le
 import { NEAR, VIEW, bucketSeg, canvas, ctx, drawSolid, drawWire, flushBuckets, proj, renderBoot, renderCockpit, renderCombat, renderEngageBackdrop, seg3, toCam, vtext } from './render.js';
 import { renderHUD } from './hud.js';
 import { I, keys, swapGun, toggleHelp, togglePanel } from './ui.js';
+import { CLAMP, CLAMP_RANGE, CLAMP_SPEED, CLAMP_TIME, TOW_DIST, clampInfo, releaseTow, resetClamp, towPenalty, towing, updateClamp } from './clamp.js';
 
 ;
 
@@ -25,6 +26,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyF'&&S.state==='play')C.firing=true;
   if(e.code==='Tab'&&S.state==='play')cycleTarget();
   if(e.code==='KeyG'&&S.state==='play')swapGun();
+  if(e.code==='KeyX'&&S.state==='play')releaseTow();
   if(S.state==='boot')S.bootT=Math.max(S.bootT,2.3);
 });
 
@@ -56,7 +58,7 @@ export function engage(){
 export function resetShip(){
   ship.pos=V(0,0,-420); ship.q=Q(); ship.vel=V(); ship.w=V();
   ship.throttle=0.5; ship.speed=0; ship.cap=1; ship.hull=100; ship.strafe=0;
-  resetCombat();
+  resetCombat(); resetClamp();
   bark('Reset. The lien survives everything.');
 }
 
@@ -84,19 +86,21 @@ export function update(dt){
   if(keys.KeyW)ship.throttle=clamp(ship.throttle+dt*0.7,0,1);
   if(keys.KeyS)ship.throttle=clamp(ship.throttle-dt*0.7,0,1);
   const wantBoost=!!keys.ShiftLeft||!!keys.ShiftRight;
-  if(ship.boosting&&(!wantBoost||ship.cap<=0))ship.boosting=false;
-  if(!ship.boosting&&wantBoost&&ship.cap>0.08){ship.boosting=true;bark(BARKS.boost,'boost',14);}
+  if(ship.boosting&&(!wantBoost||ship.cap<=0||!towPenalty().boost))ship.boosting=false;
+  if(!ship.boosting&&wantBoost&&ship.cap>0.08&&towPenalty().boost){ship.boosting=true;bark(BARKS.boost,'boost',14);}
+  else if(wantBoost&&!towPenalty().boost)bark(BARKS.towHint,'towHint',12);
   if(ship.boosting)ship.cap=clamp(ship.cap-dt/3,0,1);
   else ship.cap=clamp(ship.cap+dt/6,0,1);
   const braking=!!keys.Space;
-  let target=ship.boosting?BOOSTSPD:ship.throttle*MAXSPD;
+  const tow=towPenalty();
+  let target=(ship.boosting?BOOSTSPD:ship.throttle*MAXSPD)*tow.speed;
   if(braking)target=0;
   const rate=target>ship.speed?(ship.boosting?BOOST_ACCEL:ACCEL):(braking?BRAKE:DECEL);
   ship.speed+=clamp(target-ship.speed,-rate*dt,rate*dt);
 
   /* angular command: stick * max rate * corner-speed authority */
   const tf=turnFactor(ship.speed);
-  const maxR=params.turnRate*Math.PI/180;
+  const maxR=params.turnRate*Math.PI/180*tow.turn;
   const cmd=V(ship.stick.y*maxR*tf, ship.stick.x*maxR*0.8*tf,
               ((keys.KeyA?1:0)-(keys.KeyD?1:0))*maxR*1.15);
   const resp=1-Math.exp(-10*dt);
@@ -172,6 +176,7 @@ export function update(dt){
   }
 
   updateCombat(dt);
+  updateClamp(dt,!!keys.KeyC);
 
   S.glitchT=Math.max(0,S.glitchT-dt);
   S.shake*=Math.exp(-6*dt);
@@ -328,6 +333,7 @@ window.__dw={
   enemies,shots,debris,HULLS,WEAPONS,
   spawnDart,killDart,resetCombat,cycleTarget,swapGun,leadTime,segSphere,enginePos,
   rcsLimit,rcsLocked,steerToward,qrot,
+  CLAMP,CLAMP_RANGE,CLAMP_SPEED,CLAMP_TIME,TOW_DIST,clampInfo,releaseTow,resetClamp,towPenalty,towing,updateClamp,
   get state(){return S.state;},
   get kills(){return C.kills;},
   get disabledCount(){return C.disabledCount;},

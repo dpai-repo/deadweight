@@ -78,6 +78,7 @@
     <div><b>SHIFT</b> afterburner (drains capacitor)</div>
     <div><b>Q / E</b> lateral thrusters (interlock above 100 u/s)</div>
     <div><b>LMB / F</b> fire &nbsp;·&nbsp; <b>TAB</b> cycle target &nbsp;·&nbsp; <b>G</b> swap gun</div>
+    <div><b>C</b> hold to clamp a disabled hulk &nbsp;·&nbsp; <b>X</b> release tow</div>
     <div><b>A / D</b> roll &nbsp;·&nbsp; <b>R</b> reset &nbsp;·&nbsp; <b>M</b> mute</div>
     <div><b>T</b> tuning panel &nbsp;·&nbsp; <b>H</b> help</div>
   </div>
@@ -103,6 +104,7 @@
     <div><b>A / D</b> roll &nbsp;·&nbsp; <b>Q / E</b> lateral thrusters — slide without moving your nose</div>
     <div><b>LMB / F</b> fire — green X is the lead pip: put it on the target</div>
     <div><b>TAB</b> cycle target &nbsp;·&nbsp; <b>G</b> swap bolts / ion</div>
+    <div><b>C</b> hold to clamp (disabled target, &lt;48m, relative speed &lt;26) &nbsp;·&nbsp; <b>X</b> release</div>
     <div><b>T</b> live tuning: drift, corner speed, turn rate, phosphor, darts</div>
     <div><b>R</b> reset ship &nbsp;·&nbsp; <b>M</b> mute &nbsp;·&nbsp; <b>H</b> close this</div>
   </div>
@@ -237,6 +239,11 @@ const BARKS={
         'He is no longer a scheduling problem.'],
   disabled:'Engines dead. He is drifting. Clamp is offline — warranty.',
   deferred:'Hulk logged for deferred recovery. We will be back. Probably.',
+  clampStart:'Clamp extending. Hold station. Try not to be shot.',
+  clampDone:'Clamp locked. He is ours. Handling will suffer. Payment will not.',
+  clampBreak:'Clamp withdrawn. Match speed and stay close.',
+  towRelease:'Tow released. He is drifting again. So is our fee.',
+  towHint:'Tow active. Afterburner inhibited — we are dragging a ship.',
   overheat:'Gun core overheat. The warranty does not cover enthusiasm.',
   cooled:'Gun core nominal. Resume hostilities.',
   takingFire:'We are being shot at. Filing that under "expected".',
@@ -707,6 +714,7 @@ function updateGuns(dt){
 }
 
 function updateEnemy(e,dt){
+  if(e.state==='towed')return;   // clamp.js owns towed hulks
   e.t+=dt; e.stateT+=dt; e.flash=Math.max(0,e.flash-dt);
   const toP=vsub(ship.pos,e.pos), dist=vlen(toP);
   noteDisabled(e);
@@ -783,7 +791,7 @@ function updateCombat(dt){
     if(s.owner==='p'){
       const w=WEAPONS[s.kind];
       for(const e of enemies){
-        if(e.dead)continue;
+        if(e.dead||e.state==='towed')continue;   // don't shoot your own tow
         /* hull sphere + a separate engine sub-sphere at the tail.
            Testing the engine sphere directly is what makes ion precision
            work: a shot through the tail counts even though its closest
@@ -822,7 +830,7 @@ function updateCombat(dt){
   for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1);
   /* keep the practice populated — drifting hulks don't hold a slot,
      so disabling with ion brings in a fresh threat instead of a dead pocket */
-  const active=enemies.filter(e=>e.state!=='disabled').length;
+  const active=enemies.filter(e=>e.state!=='disabled'&&e.state!=='towed').length;
   if(active<params.darts){
     C.respawnT-=dt;
     if(C.respawnT<=0){spawnDart();C.respawnT=3.5;}
@@ -836,6 +844,135 @@ function resetCombat(){
   C.kills=0; C.disabledCount=0; C.targetId=null; C.heat=0; C.overheated=false;
   C.firing=false; C.fireCool=0; C.respawnT=0; C.dartSerial=0;
   for(let i=0;i<params.darts;i++)spawnDart();
+}
+
+/* ==================== clamp ==================== */
+/* M2: the capture verb — hold-to-clamp channel on a disabled hulk, then tow.
+   Deliberately decoupled from input: main passes the key state in, so this
+   module owns only capture rules, not bindings. */
+
+
+
+
+
+
+
+const CLAMP_RANGE = 48;     // m — must get genuinely close
+const CLAMP_SPEED = 26;     // u/s — relative speed must be matched
+const CLAMP_TIME  = 4.0;    // s  — channel length, under fire
+const TOW_DIST    = 30;     // m  — hulk trails this far behind
+const TOW_VALUE   = 150;    // salvage credited on a live capture
+
+/* Tow penalties: the captured ship wrecks your handling, not your guns.
+   Boost is inhibited entirely — you cannot run from a fight carrying a hulk. */
+const TOW_TURN = 0.60, TOW_SPEED = 0.70;
+
+const CLAMP = {
+  progress: 0, target: null, towed: null,
+  captures: 0, salvage: 0, breaking: false,
+};
+
+function towing() { return !!CLAMP.towed; }
+function towPenalty() {
+  return CLAMP.towed ? { turn: TOW_TURN, speed: TOW_SPEED, boost: false }
+                     : { turn: 1, speed: 1, boost: true };
+}
+
+/* Why can't we clamp right now? Returned for the HUD prompt. */
+function clampInfo() {
+  if (CLAMP.towed) return { ok: false, e: null, reason: 'TOW ACTIVE — [X] RELEASE' };
+  const e = currentTarget();
+  if (!e) return { ok: false, e: null, reason: 'NO TARGET' };
+  if (e.state === 'towed') return { ok: false, e, reason: 'ALREADY TOWED' };
+  if (e.state !== 'disabled') return { ok: false, e, reason: 'ENGINES LIVE — USE ION' };
+  const dist = vlen(vsub(e.pos, ship.pos));
+  const rel = vlen(vsub(e.vel, ship.vel));
+  if (dist > CLAMP_RANGE) return { ok: false, e, dist, rel, reason: 'CLOSING — ' + Math.round(dist) + 'm / ' + CLAMP_RANGE + 'm' };
+  if (rel > CLAMP_SPEED) return { ok: false, e, dist, rel, reason: 'MATCH SPEED — ' + Math.round(rel) + ' u/s' };
+  if (ship.boosting) return { ok: false, e, dist, rel, reason: 'DISENGAGE AFTERBURNER' };
+  return { ok: true, e, dist, rel, reason: 'HOLD [C] TO CLAMP' };
+}
+
+function capture(e) {
+  e.state = 'towed'; e.stateT = 0;
+  CLAMP.towed = e; CLAMP.target = null; CLAMP.progress = 0;
+  CLAMP.captures++; CLAMP.salvage += TOW_VALUE;
+  bark(BARKS.clampDone, 'clampDone', 4);
+  blip(660, 0.10, 0.06, 'sine'); blip(990, 0.22, 0.05, 'sine');
+}
+
+function releaseTow() {
+  const e = CLAMP.towed;
+  if (!e) return false;
+  e.state = 'disabled'; e.stateT = 0;
+  e.vel = vscale(ship.vel, 0.85);
+  CLAMP.towed = null; CLAMP.progress = 0;
+  bark(BARKS.towRelease, 'towRelease', 4);
+  blip(300, 0.16, 0.05, 'sine');
+  return true;
+}
+
+function resetClamp() {
+  CLAMP.progress = 0; CLAMP.target = null; CLAMP.towed = null;
+  CLAMP.captures = 0; CLAMP.salvage = 0; CLAMP.breaking = false;
+}
+
+/* Keep the hulk station behind us, with a little lag so it feels heavy. */
+function updateTow(dt) {
+  const e = CLAMP.towed;
+  if (!e || e.dead) { CLAMP.towed = null; return; }
+  const B = basis();
+  const want = vadd(ship.pos, vscale(B.f, -TOW_DIST));
+  const k = 1 - Math.exp(-6 * dt);
+  // feedforward our own velocity, then correct the residual error.
+  // Without this the hulk lags by v/rate (~24m at tow speed) and the
+  // cable stretches; with it the hulk holds station at TOW_DIST.
+  e.pos = vadd(vadd(e.pos, vscale(ship.vel, dt)), vscale(vsub(want, e.pos), k));
+  e.vel = vscale(ship.vel, 1);
+  // yaw the hulk toward our heading so the tow line reads cleanly
+  const f = qrot(e.q, V(0, 0, 1));
+  const target = vnorm(B.f);
+  e.q = e.q; // orientation handled by steer in combat for live darts
+  const blended = vnorm(vadd(f, vscale(vsub(target, f), k)));
+  // rebuild a look-rotation from the blended forward vector
+  const z = blended;
+  const up = Math.abs(z.y) > 0.99 ? V(1, 0, 0) : V(0, 1, 0);
+  const x = vnorm(V(up.y * z.z - up.z * z.y, up.z * z.x - up.x * z.z, up.x * z.y - up.y * z.x));
+  const y = V(z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x);
+  // rotation matrix -> quaternion
+  const m00 = x.x, m01 = y.x, m02 = z.x;
+  const m10 = x.y, m11 = y.y, m12 = z.y;
+  const m20 = x.z, m21 = y.z, m22 = z.z;
+  const tr = m00 + m11 + m22;
+  let q;
+  if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; q = { w: 0.25 * s, x: (m21 - m12) / s, y: (m02 - m20) / s, z: (m10 - m01) / s }; }
+  else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; q = { w: (m21 - m12) / s, x: 0.25 * s, y: (m01 + m10) / s, z: (m02 + m20) / s }; }
+  else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; q = { w: (m02 - m20) / s, x: (m01 + m10) / s, y: 0.25 * s, z: (m12 + m21) / s }; }
+  else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; q = { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s }; }
+  const L = Math.hypot(q.w, q.x, q.y, q.z) || 1;
+  e.q = { w: q.w / L, x: q.x / L, y: q.y / L, z: q.z / L };
+}
+
+function updateClamp(dt, wantClamp) {
+  if (CLAMP.towed) { updateTow(dt); CLAMP.progress = 0; return; }
+  const info = clampInfo();
+  if (wantClamp && info.ok) {
+    if (CLAMP.target !== info.e) { CLAMP.target = info.e; CLAMP.progress = 0; bark(BARKS.clampStart, 'clampStart', 8); }
+    const before = CLAMP.progress;
+    CLAMP.progress = Math.min(1, CLAMP.progress + dt / CLAMP_TIME);
+    // ticking feedback each quarter of the channel
+    if (Math.floor(before * 4) !== Math.floor(CLAMP.progress * 4)) blip(520 + CLAMP.progress * 400, 0.04, 0.03);
+    if (CLAMP.progress >= 1) capture(info.e);
+    CLAMP.breaking = false;
+  } else {
+    if (CLAMP.progress > 0.05 && wantClamp && !info.ok) {
+      if (!CLAMP.breaking) { bark(BARKS.clampBreak, 'clampBreak', 6); CLAMP.breaking = true; }
+    }
+    if (!wantClamp) CLAMP.breaking = false;
+    // channel collapses if you drift out, overspeed, or light the burner
+    CLAMP.progress = Math.max(0, CLAMP.progress - dt * 1.6);
+    if (CLAMP.progress === 0) CLAMP.target = null;
+  }
 }
 
 /* ==================== render ==================== */
@@ -869,13 +1006,17 @@ function renderCombat(){
   for(const e of enemies){
     const d=vlen(vsub(e.pos,ship.pos));
     if(d>2400)continue;
-    const dis=e.state==='disabled';
-    const col=e.flash>0?'#ffffff':(dis?'#6f7f8a':'#ff8c3a');
-    const alpha=dis?0.6:0.95;
+    const dis=e.state==='disabled', tow=e.state==='towed';
+    const col=e.flash>0?'#ffffff':(tow?'#7dffa8':(dis?'#6f7f8a':'#ff8c3a'));
+    const alpha=(dis||tow)?0.6:0.95;
+    if(tow){
+      // tow line from our nose to the hulk
+      seg3(vadd(ship.pos,vscale(VIEW.camB.f,6)),e.pos,'#7dffa8',1.2,0.5);
+    }
     if(params.solid)drawSolid(e,e.pos,e.r,col,'#050302',1.2,alpha,e.q);
     else drawWire(e,e.pos,e.r,col,1.2,alpha,e.q);
-    /* engine glow: a live thruster tick, dark when disabled */
-    if(!dis){
+    /* engine glow: a live thruster tick, dark when disabled or towed */
+    if(!dis&&!tow){
       const ep=enginePos(e), c=toCam(ep);
       if(c.z>NEAR){
         const p=proj(c), s=2.5*VIEW.DPR;
@@ -1075,6 +1216,7 @@ function renderBoot(dt){
 
 
 
+
 function renderCombatHUD(A){
   const cx=VIEW.W/2+VIEW.shX, cy=VIEW.H/2+VIEW.shY;
   const white='#e8f6ff', cyan='#59e6ff', dim='#1e5f6e',
@@ -1150,9 +1292,36 @@ function renderCombatHUD(A){
   vtext(C.overheated?'OVERHEAT':'HEAT',wx+6*VIEW.DPR,wy+41*VIEW.DPR,8,C.overheated?red:dim,A(0.8),'right');
 
   /* tally */
-  vtext('KILLS '+String(C.kills).padStart(2,'0')+'   DISABLED '+String(C.disabledCount).padStart(2,'0'),
-        20*VIEW.DPR,54*VIEW.DPR,10,C.kills||C.disabledCount?green:dim,A(0.85));
-  vtext('[LMB/F] FIRE  [TAB] TARGET  [G] SWAP GUN',20*VIEW.DPR,70*VIEW.DPR,8,dim,A(0.6));
+  vtext('KILLS '+String(C.kills).padStart(2,'0')+'   DISABLED '+String(C.disabledCount).padStart(2,'0')
+        +'   CAPTURED '+String(CLAMP.captures).padStart(2,'0'),
+        20*VIEW.DPR,54*VIEW.DPR,10,(C.kills||C.disabledCount||CLAMP.captures)?green:dim,A(0.85));
+  vtext('[LMB/F] FIRE  [TAB] TARGET  [G] SWAP GUN  [C] CLAMP  [X] RELEASE',20*VIEW.DPR,70*VIEW.DPR,8,dim,A(0.6));
+  if(CLAMP.salvage>0)
+    vtext('SALVAGE '+CLAMP.salvage+' cr',20*VIEW.DPR,86*VIEW.DPR,10,amber,A(0.85));
+
+  /* ---- clamp: eligibility prompt, channel ring, tow status ---- */
+  const ci=clampInfo();
+  if(towing()){
+    vtext('TOWED · '+(CLAMP.towed?CLAMP.towed.name:''),cx,VIEW.H*0.13,12,green,A(0.9),'center');
+    vtext('HANDLING -40% TURN / -30% SPEED · AFTERBURNER INHIBITED · [X] RELEASE',
+          cx,VIEW.H*0.13+16*VIEW.DPR,8,dim,A(0.75),'center');
+  }else if(ci.e&&ci.e.state==='disabled'){
+    const col=ci.ok?green:amber;
+    vtext(ci.reason,cx,VIEW.H*0.76,12,col,A(0.9),'center');
+    if(ci.ok&&ci.dist!=null)
+      vtext(Math.round(ci.dist)+'m · REL '+Math.round(ci.rel)+' u/s',cx,VIEW.H*0.76+16*VIEW.DPR,9,dim,A(0.75),'center');
+  }
+  if(CLAMP.progress>0){
+    const rr=34*VIEW.DPR, segs=32, done=Math.floor(CLAMP.progress*segs);
+    for(let i=0;i<segs;i++){
+      const a1=(i/segs)*Math.PI*2-Math.PI/2, a2=((i+0.6)/segs)*Math.PI*2-Math.PI/2;
+      bucketSeg(cx+Math.cos(a1)*rr,cy+Math.sin(a1)*rr,
+                cx+Math.cos(a2)*rr,cy+Math.sin(a2)*rr,
+                i<done?green:dim,2,A(i<done?0.95:0.35));
+    }
+    flushBuckets();
+    vtext('CLAMPING '+Math.round(CLAMP.progress*100)+'%',cx,cy+rr+16*VIEW.DPR,11,green,A(0.95),'center');
+  }
 
   /* RCS interlock warning — the hull's own excuse */
   if(ship.strafe&&rcsLocked()){
@@ -1423,6 +1592,7 @@ document.getElementById('b_mute').addEventListener('click',toggleMute);
 
 
 
+
 ;
 
 window.addEventListener('keydown',e=>{
@@ -1437,6 +1607,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyF'&&S.state==='play')C.firing=true;
   if(e.code==='Tab'&&S.state==='play')cycleTarget();
   if(e.code==='KeyG'&&S.state==='play')swapGun();
+  if(e.code==='KeyX'&&S.state==='play')releaseTow();
   if(S.state==='boot')S.bootT=Math.max(S.bootT,2.3);
 });
 
@@ -1468,7 +1639,7 @@ function engage(){
 function resetShip(){
   ship.pos=V(0,0,-420); ship.q=Q(); ship.vel=V(); ship.w=V();
   ship.throttle=0.5; ship.speed=0; ship.cap=1; ship.hull=100; ship.strafe=0;
-  resetCombat();
+  resetCombat(); resetClamp();
   bark('Reset. The lien survives everything.');
 }
 
@@ -1496,19 +1667,21 @@ function update(dt){
   if(keys.KeyW)ship.throttle=clamp(ship.throttle+dt*0.7,0,1);
   if(keys.KeyS)ship.throttle=clamp(ship.throttle-dt*0.7,0,1);
   const wantBoost=!!keys.ShiftLeft||!!keys.ShiftRight;
-  if(ship.boosting&&(!wantBoost||ship.cap<=0))ship.boosting=false;
-  if(!ship.boosting&&wantBoost&&ship.cap>0.08){ship.boosting=true;bark(BARKS.boost,'boost',14);}
+  if(ship.boosting&&(!wantBoost||ship.cap<=0||!towPenalty().boost))ship.boosting=false;
+  if(!ship.boosting&&wantBoost&&ship.cap>0.08&&towPenalty().boost){ship.boosting=true;bark(BARKS.boost,'boost',14);}
+  else if(wantBoost&&!towPenalty().boost)bark(BARKS.towHint,'towHint',12);
   if(ship.boosting)ship.cap=clamp(ship.cap-dt/3,0,1);
   else ship.cap=clamp(ship.cap+dt/6,0,1);
   const braking=!!keys.Space;
-  let target=ship.boosting?BOOSTSPD:ship.throttle*MAXSPD;
+  const tow=towPenalty();
+  let target=(ship.boosting?BOOSTSPD:ship.throttle*MAXSPD)*tow.speed;
   if(braking)target=0;
   const rate=target>ship.speed?(ship.boosting?BOOST_ACCEL:ACCEL):(braking?BRAKE:DECEL);
   ship.speed+=clamp(target-ship.speed,-rate*dt,rate*dt);
 
   /* angular command: stick * max rate * corner-speed authority */
   const tf=turnFactor(ship.speed);
-  const maxR=params.turnRate*Math.PI/180;
+  const maxR=params.turnRate*Math.PI/180*tow.turn;
   const cmd=V(ship.stick.y*maxR*tf, ship.stick.x*maxR*0.8*tf,
               ((keys.KeyA?1:0)-(keys.KeyD?1:0))*maxR*1.15);
   const resp=1-Math.exp(-10*dt);
@@ -1584,6 +1757,7 @@ function update(dt){
   }
 
   updateCombat(dt);
+  updateClamp(dt,!!keys.KeyC);
 
   S.glitchT=Math.max(0,S.glitchT-dt);
   S.shake*=Math.exp(-6*dt);
@@ -1740,6 +1914,7 @@ window.__dw={
   enemies,shots,debris,HULLS,WEAPONS,
   spawnDart,killDart,resetCombat,cycleTarget,swapGun,leadTime,segSphere,enginePos,
   rcsLimit,rcsLocked,steerToward,qrot,
+  CLAMP,CLAMP_RANGE,CLAMP_SPEED,CLAMP_TIME,TOW_DIST,clampInfo,releaseTow,resetClamp,towPenalty,towing,updateClamp,
   get state(){return S.state;},
   get kills(){return C.kills;},
   get disabledCount(){return C.disabledCount;},

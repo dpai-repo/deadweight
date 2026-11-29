@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 
 const ROOT = new URL('./', import.meta.url);
-const ORDER = ['math', 'config', 'state', 'world', 'audio', 'barks', 'combat', 'render', 'hud', 'ui', 'main'];
+const ORDER = ['math', 'config', 'state', 'world', 'audio', 'barks', 'combat', 'clamp', 'render', 'hud', 'ui', 'main'];
 
 const dev = fs.readFileSync(new URL('dev.html', ROOT), 'utf8');
 const top = dev.slice(0, dev.indexOf('<script'));
