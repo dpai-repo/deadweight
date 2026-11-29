@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # No dependencies to install — the game and tooling are dependency-free.
+      - name: Build bundle from sources
+        run: node build.mjs
+
+      - name: Committed bundle matches sources
+        run: |
+          if ! git diff --exit-code -- index.html; then
+            echo "::error::index.html is stale. Run 'node build.mjs' and commit the result."
+            exit 1
+          fi
+
+      - name: Test built bundle
+        run: node smoke.mjs
+
+      - name: Test ES module graph
+        run: MODULES=1 node smoke.mjs
+
+      - name: Test alternate RNG seed
+        run: SEED=42 node smoke.mjs
