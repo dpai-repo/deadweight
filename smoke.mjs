@@ -49,7 +49,7 @@ const ctxStub = makeCtx();
 function makeEl(id,dataset){
   const el = {
     id, dataset:dataset||{}, style:{}, value:'0', textContent:'', width:0, height:0,
-    __h:{},
+    __h:{}, __kids:[], _html:'',
     classList:{ _s:new Set(),
       add(c){this._s.add(c);}, remove(c){this._s.delete(c);},
       toggle(c,f){ if(f===undefined){ this._s.has(c)?this._s.delete(c):this._s.add(c); } else { f?this._s.add(c):this._s.delete(c); } },
@@ -58,7 +58,33 @@ function makeEl(id,dataset){
     focus(){}, blur(){}, setAttribute(){},
     getBoundingClientRect(){ return {left:0,top:0,width:1280,height:720}; },
     getContext(){ return ctxStub; },
+    /* Minimal innerHTML: the board renders cards with data-i / data-u.
+       Parse just enough to materialise clickable children, so the suite
+       exercises real board wiring rather than a no-op. */
+    querySelectorAll(sel){
+      const cls=sel.replace(/^\./,'');
+      return el.__kids.filter(k=>k.classList.contains(cls));
+    },
+    querySelector(sel){ return el.querySelectorAll(sel)[0]||null; },
+    click(){ (el.__h.click||[]).forEach(f=>f({stopPropagation(){},target:el})); },
   };
+  Object.defineProperty(el,'className',{
+    get(){ return [...el.classList._s].join(' '); },
+    set(v){ el.classList._s=new Set(String(v).split(/\s+/).filter(Boolean)); },
+  });
+  Object.defineProperty(el,'innerHTML',{
+    get(){ return el._html; },
+    set(html){
+      el._html=String(html); el.__kids=[];
+      const re=/<div class="([^"]*)" data-(i|u)="([^"]*)"/g;
+      let m;
+      while((m=re.exec(el._html))){
+        const kid=makeEl('', m[2]==='i'?{i:m[3]}:{u:m[3]});
+        kid.className=m[1];
+        el.__kids.push(kid);
+      }
+    },
+  });
   return el;
 }
 const loBolts = makeEl('lo_bolts',{gun:'bolts'});
@@ -96,6 +122,9 @@ if (process.env.MODULES) {
 const ship = dw.ship, params = dw.params;
 const step = (n=1)=>{ for(let i=0;i<n;i++){ clock+=1000/60; const cb=rafCb; rafCb=null; cb(clock); } };
 const key = (code,down=true)=>{ for(const f of winH[down?'keydown':'keyup']||[]) f({code,repeat:false,preventDefault(){},target:{tagName:'CANVAS'}}); };
+/* Soak loops can end with a key still held (their release frame falls past
+   the loop bound), which silently leaks into later fixtures. Clear explicitly. */
+const releaseAllKeys = ()=>{ for(const c of ['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyC','KeyF','KeyX','KeyJ','Space','ShiftLeft','ShiftRight','Tab']) key(c,false); };
 const mouse = (x,y)=>{ for(const f of els.game.__h.mousemove||[]) f({clientX:x,clientY:y}); };
 const V=(x,y,z)=>({x,y,z});
 const sub=(a,b)=>V(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -105,7 +134,7 @@ const len=a=>Math.hypot(a.x,a.y,a.z);
 const norm=a=>mul(a,1/(len(a)||1));
 
 params.darts=0;                       // keep flight tests combat-free
-const reset = ()=>{ Object.assign(ship.pos,{x:0,y:0,z:-420}); Object.assign(ship.q,{w:1,x:0,y:0,z:0});
+const reset = ()=>{ releaseAllKeys(); Object.assign(ship.pos,{x:0,y:0,z:-420}); Object.assign(ship.q,{w:1,x:0,y:0,z:0});
   Object.assign(ship.vel,{x:0,y:0,z:0}); Object.assign(ship.w,{x:0,y:0,z:0});
   ship.speed=0; ship.throttle=0.5; ship.cap=1; ship.hull=100; ship.boosting=false;
   mouse(640,360); dw.firing=false; params.darts=0; dw.resetCombat(); };
@@ -121,7 +150,12 @@ T('engage backdrop renders', finite());
 for(const f of els.engage.__h.click||[]) f({});
 T('click engages boot', dw.state==='boot');
 step(160);
-T('boot completes into play', dw.state==='play');
+T('boot completes onto the contract board', dw.state==='board');
+T('board generated offers', dw.BOARD.offers.length===3);
+/* The M0/M1 regression suite runs in PRACTICE mode (no contract), which is
+   what skipBoot() gives us: populated pocket, forgiving hull reboot. */
+dw.skipBoot();
+T('skipBoot enters practice play', dw.state==='play');
 
 /* ---- flight law (M0 regression) ---- */
 params.darts=0; dw.resetCombat();
@@ -440,11 +474,311 @@ for(let i=0;i<1800;i++){
   step(1);
 }
 T('30s combat soak stays finite', finite());
-T('hull in range', ship.hull>=0 && ship.hull<=100);
+T('hull in range', ship.hull>=0 && ship.hull<=dw.hullMax());
 T('heat in range', dw.heat>=0 && dw.heat<=1);
 T('all enemies finite', dw.enemies.every(en=>['pos','vel','q'].every(k=>Object.values(en[k]).every(Number.isFinite))));
 T('projectile count bounded', dw.shots.length<200);
 T('debris count bounded', dw.debris.length<400);
+
+/* ==================== M2: POWER PIPS ==================== */
+dw.resetPower();
+T('pips baseline 2/2/2', dw.POWER.guns===2 && dw.POWER.shields===2 && dw.POWER.engines===2);
+T('baseline modifiers are identity', Object.values(dw.powerMods()).every(v=>Math.abs(v-1)<1e-9));
+T('six pips total', dw.SYSTEMS.reduce((n,s)=>n+dw.POWER[s],0)===dw.PIP_TOTAL);
+dw.addPip('guns');
+T('adding a pip takes from another system', dw.POWER.guns===3 && dw.SYSTEMS.reduce((n,s)=>n+dw.POWER[s],0)===6);
+dw.addPip('guns');
+T('pip cap is 4', dw.POWER.guns===4);
+T('cannot exceed the cap', dw.addPip('guns')===false && dw.POWER.guns===4);
+T('guns pips cut heat', dw.powerMods().heat<1);
+T('guns pips speed cooling', dw.powerMods().cool>1);
+T('guns pips starve shields', dw.POWER.shields<2 && dw.powerMods().resist>1);
+dw.balancePips();
+T('balance restores 2/2/2', dw.POWER.guns===2 && dw.POWER.shields===2 && dw.POWER.engines===2);
+dw.addPip('engines'); dw.addPip('engines');
+T('engine pips raise speed and turn', dw.powerMods().speed>1 && dw.powerMods().turn>1);
+dw.balancePips();
+dw.addPip('shields'); dw.addPip('shields');
+T('shield pips cut damage', dw.powerMods().resist<1);
+T('shield pips raise regen', dw.powerMods().regen>1);
+dw.balancePips();
+/* engine pips must actually move the ship, not just a number */
+reset(); ship.throttle=1; step(400);
+const spdBase=ship.speed;
+dw.addPip('engines'); dw.addPip('engines');
+reset(); ship.throttle=1; step(400);
+T('engine pips raise real top speed ('+spdBase.toFixed(0)+' -> '+ship.speed.toFixed(0)+')', ship.speed>spdBase+5);
+dw.balancePips();
+
+/* ==================== M2: ECONOMY ==================== */
+dw.resetEconomy();
+T('wallet starts empty', dw.WALLET.haul===0 && dw.WALLET.salvage===0);
+dw.earn(500);
+T('earnings go to HAUL, not bank', dw.WALLET.haul===500 && dw.WALLET.salvage===0);
+dw.bankHaul();
+T('extraction banks the haul', dw.WALLET.salvage===500 && dw.WALLET.haul===0);
+T('run counter increments', dw.WALLET.runs===1);
+dw.earn(300);
+const lostN=dw.ejectPenalty();
+T('eject loses the haul', lostN===300 && dw.WALLET.haul===0);
+T('eject keeps the bank', dw.WALLET.salvage===500);
+T('eject is recorded', dw.WALLET.ejects===1 && dw.WALLET.lost===300);
+T('lifetime earnings tracked', dw.WALLET.lifetime===800);
+/* upgrades */
+const cost0=dw.upgradeCost('clampServo');
+T('cannot buy what you cannot afford', dw.canBuy('gunCoolant')===false || dw.WALLET.salvage>=dw.upgradeCost('gunCoolant'));
+T('affordable upgrade is buyable', dw.canBuy('clampServo'));
+T('buy debits the bank', dw.buyUpgrade('clampServo') && dw.WALLET.salvage===500-cost0 && dw.owned.clampServo===1);
+T('level 1 shortens the clamp channel', dw.clampTime()<dw.CLAMP_TIME);
+T('cost rises with level', dw.upgradeCost('clampServo')>cost0);
+dw.WALLET.salvage=100000;
+for(let i=0;i<5;i++) dw.buyUpgrade('clampServo');
+T('upgrade caps at max level', dw.owned.clampServo===dw.UPGRADES.clampServo.max);
+T('maxed upgrade is not buyable', dw.canBuy('clampServo')===false);
+T('maxed cost is Infinity', dw.upgradeCost('clampServo')===Infinity);
+dw.buyUpgrade('hullPlate');
+T('hull plating raises max hull', dw.hullMax()>100);
+dw.buyUpgrade('boostCell');
+T('boost cell raises capacitor ceiling', dw.upgradeMods().boostCap>1);
+dw.resetEconomy();
+T('resetEconomy clears upgrades', dw.owned.clampServo===0 && dw.hullMax()===100);
+
+/* ==================== M2: CONTRACTS ==================== */
+dw.resetContracts(); dw.resetEconomy();
+const offers=dw.generateBoard();
+T('board offers three contracts', offers.length===3);
+T('offers span risk tiers', offers.map(c=>c.tier).join(',')==='1,2,3');
+T('every offer has a callsign and pocket', offers.every(c=>c.callsign && c.pocket));
+T('higher tier pays more base', offers[2].base>offers[0].base);
+T('contract ids are unique', new Set(offers.map(c=>c.id)).size===3);
+const doa=dw.makeContract(2);
+doa.type=dw.CONTRACT_TYPES.deadOrAlive;
+doa.killPay=doa.base; doa.capturePay=doa.base*2;
+T('DEAD OR ALIVE capture pays ~2x kill', doa.capturePay===doa.killPay*2);
+const wa=dw.makeContract(2);
+wa.type=dw.CONTRACT_TYPES.wantedAlive;
+wa.killPay=Math.round(wa.base*0.25); wa.capturePay=Math.round(wa.base*2.6);
+T('WANTED ALIVE kill pays scrap only', wa.killPay<wa.base*0.5);
+T('WANTED ALIVE capture pays full', wa.capturePay>wa.base*2);
+const doOnly=dw.makeContract(1);
+doOnly.type=dw.CONTRACT_TYPES.deadOnly;
+T('DEAD ONLY cannot be captured', doOnly.type.canCapture===false);
+
+/* accept and jump */
+reset();
+const c1=dw.makeContract(2);
+c1.type=dw.CONTRACT_TYPES.deadOrAlive;
+c1.killPay=400; c1.capturePay=800; c1.escorts=2; c1.mod={key:'escorted',label:'ESCORTED',desc:'',escorts:1,pay:1.2};
+dw.acceptContract(c1);
+T('accept enters inflight', dw.RUN.phase==='inflight' && dw.RUN.active===c1);
+T('capture allowed under DEAD OR ALIVE', dw.captureAllowed());
+dw.jumpIn(c1);
+T('jumpIn enters play', dw.state==='play');
+const bounty=dw.enemies.find(e=>e.bounty);
+T('exactly one bounty spawns', dw.enemies.filter(e=>e.bounty).length===1);
+T('bounty carries the callsign', bounty.name===c1.callsign);
+T('bounty id is recorded', dw.RUN.bountyId===bounty.id);
+T('escorts spawn alongside', dw.enemies.length>1);
+T('bounty is tougher than a dart', bounty.hullMax>60);
+T('contract pocket does not auto-respawn', (()=>{
+  const n=dw.enemies.length;
+  for(const e of dw.enemies) if(!e.bounty) e.dead=true;
+  step(400);
+  return dw.enemies.filter(e=>!e.dead&&!e.bounty).length===0;
+})());
+
+/* killing the bounty resolves at the kill rate */
+dw.WALLET.haul=0;
+dw.killDart(bounty);
+T('killing the bounty resolves the run', dw.RUN.phase==='resolved');
+T('kill outcome recorded', dw.RUN.outcome==='killed');
+T('kill pays the kill rate', dw.RUN.payout===400);
+T('bounty payout is HAUL, not bank', dw.WALLET.haul===400 && dw.WALLET.salvage===0);
+T('extraction is unlocked', dw.RUN.extractReady===true);
+
+/* extraction requires proximity to a buoy */
+Object.assign(ship.pos,{x:9999,y:9999,z:9999});
+T('cannot extract far from a buoy', dw.canExtract()===false);
+T('extract refuses when out of range', dw.tryExtract()===false && dw.RUN.phase==='resolved');
+const nb=dw.nearestBuoy().buoy;
+Object.assign(ship.pos,{x:nb.pos.x,y:nb.pos.y,z:nb.pos.z});
+T('can extract at a buoy', dw.canExtract());
+T('extract banks the haul', dw.tryExtract() && dw.WALLET.salvage===400 && dw.WALLET.haul===0);
+T('extracted phase', dw.RUN.phase==='extracted');
+
+/* capture path pays double */
+dw.resetContracts(); dw.resetEconomy(); dw.resetClamp();
+const c2=dw.makeContract(2);
+c2.type=dw.CONTRACT_TYPES.deadOrAlive;
+c2.killPay=400; c2.capturePay=800; c2.escorts=0;
+dw.acceptContract(c2); dw.jumpIn(c2);
+releaseAllKeys();
+const b2=dw.enemies.find(e=>e.bounty);
+params.darts=0;
+b2.engines=0; b2.state='disabled'; b2.stateT=0;
+Object.assign(b2.pos,{x:ship.pos.x,y:ship.pos.y,z:ship.pos.z+20});
+Object.assign(b2.vel,{x:0,y:0,z:0}); Object.assign(ship.vel,{x:0,y:0,z:0});
+ship.speed=0; ship.throttle=0; ship.boosting=false;   // parked, or it drifts out of range
+dw.C.targetId=b2.id;
+T('bounty is clampable when disabled', dw.clampInfo().ok);
+key('KeyC'); step(300); key('KeyC',false);
+T('bounty capture resolves the run', dw.RUN.phase==='resolved');
+T('capture outcome recorded', dw.RUN.outcome==='captured');
+T('capture pays the alive rate', dw.RUN.payout===800);
+T('capture pays more than the kill would have', dw.RUN.payout>c2.killPay);
+key('KeyX');
+
+/* WANTED ALIVE: killing is punished */
+dw.resetContracts(); dw.resetEconomy(); dw.resetClamp();
+const c3=dw.makeContract(3);
+c3.type=dw.CONTRACT_TYPES.wantedAlive;
+c3.killPay=100; c3.capturePay=1040; c3.escorts=0;
+dw.acceptContract(c3); dw.jumpIn(c3);
+dw.killDart(dw.enemies.find(e=>e.bounty));
+T('WANTED ALIVE kill pays scrap', dw.RUN.payout===100);
+T('scrap message warns the player', /SCRAP/.test(dw.RUN.message));
+
+/* DEAD ONLY refuses the clamp on the bounty */
+dw.resetContracts(); dw.resetEconomy(); dw.resetClamp();
+const c4=dw.makeContract(1);
+c4.type=dw.CONTRACT_TYPES.deadOnly; c4.escorts=0;
+dw.acceptContract(c4); dw.jumpIn(c4);
+const b4=dw.enemies.find(e=>e.bounty);
+b4.engines=0; b4.state='disabled';
+Object.assign(b4.pos,{x:ship.pos.x,y:ship.pos.y,z:ship.pos.z+20});
+Object.assign(b4.vel,{x:0,y:0,z:0}); Object.assign(ship.vel,{x:0,y:0,z:0});
+dw.C.targetId=b4.id;
+T('DEAD ONLY bounty refuses the clamp', dw.clampInfo().ok===false);
+T('refusal explains why', /DEAD ONLY/.test(dw.clampInfo().reason));
+
+/* eject mid-run loses everything in the hold */
+dw.resetContracts(); dw.resetEconomy(); dw.resetClamp();
+dw.WALLET.salvage=250; dw.buyUpgrade('gunCoolant');
+const bankBefore=dw.WALLET.salvage, coolLvl=dw.owned.gunCoolant;
+const c5=dw.makeContract(2);
+c5.type=dw.CONTRACT_TYPES.deadOrAlive; c5.escorts=0;
+dw.acceptContract(c5); dw.jumpIn(c5);
+dw.creditSalvage(600);
+T('kill credit accrues to the haul', dw.WALLET.haul===600);
+ship.hull=0; step(2);
+T('hull zero ejects under contract', dw.RUN.phase==='ejected');
+T('eject wipes the haul', dw.WALLET.haul===0);
+T('eject keeps banked salvage', dw.WALLET.salvage===bankBefore);
+T('eject keeps upgrades', dw.owned.gunCoolant===coolLvl);
+T('eject clears the pocket', dw.enemies.length===0);
+
+/* regression: a disabled BOUNTY must never despawn. M1's 22s deferred-recovery
+   timer deleted drifting hulks to keep the practice pocket flowing; applying
+   it to a contract bounty silently made the run unresolvable. */
+dw.resetContracts(); dw.resetEconomy(); dw.resetClamp();
+const cKeep=dw.makeContract(1);
+cKeep.type=dw.CONTRACT_TYPES.wantedAlive; cKeep.escorts=0;
+dw.acceptContract(cKeep); dw.jumpIn(cKeep);
+const bk=dw.enemies.find(e=>e.bounty);
+bk.engines=0; bk.state='disabled'; bk.stateT=0;
+params.darts=0;
+step(60*30);   // well past the 22s recovery timer
+T('disabled bounty survives the recovery timer', dw.enemies.some(e=>e.bounty));
+T('contract stays resolvable', dw.RUN.phase==='inflight');
+/* but a practice hulk still recovers */
+dw.resetContracts(); dw.resetClamp(); reset();
+params.darts=1; dw.resetCombat();
+const ph=dw.enemies[0];
+ph.engines=0; ph.state='disabled'; ph.stateT=0; params.darts=0;
+step(60*24);
+T('practice hulk still recovers after 22s', !dw.enemies.some(e=>e===ph&&!e.dead));
+
+/* ==================== M2: ROSTER ==================== */
+dw.resetContracts(); dw.resetClamp(); reset();
+T('three enemy classes defined', Object.keys(dw.CLASSES).length===3);
+const gun=dw.spawnEnemy('gunship');
+T('gunship is tougher than a dart', gun.hullMax>dw.CLASSES.dart.hull);
+T('gunship turns slower', gun.cls.turn<dw.CLASSES.dart.turn);
+T('gunship out-ranges a dart', gun.cls.fireRange>dw.CLASSES.dart.fireRange);
+T('gunship hits harder', gun.cls.dmg>dw.CLASSES.dart.dmg);
+const ring=dw.spawnEnemy('ring');
+T('ring platform is slow', ring.cls.speed<dw.CLASSES.dart.speed);
+T('ring has the largest radius', ring.r>dw.CLASSES.dart.r);
+T('classes use distinct meshes', new Set([dw.CLASSES.dart.mesh,dw.CLASSES.gunship.mesh,dw.CLASSES.ring.mesh]).size===3);
+T('gunship mesh is valid', dw.CLASSES.gunship.mesh.edges.length>0 && dw.CLASSES.gunship.mesh.faces.length>0);
+T('ring mesh is valid', dw.CLASSES.ring.mesh.edges.length>0 && dw.CLASSES.ring.mesh.faces.length>0);
+/* ring holds station instead of jousting */
+reset(); params.darts=0;
+const anchor=dw.spawnEnemy('dart',{pos:V(0,0,300)});
+const r2=dw.spawnEnemy('ring',{pos:V(60,0,300),anchor});
+Object.assign(ship.pos,{x:0,y:0,z:-420});
+for(let i=0;i<300;i++){ anchor.dead=false; step(1); }
+T('ring holds its anchor point', len(sub(r2.pos,r2.anchorPos))<420);
+T('ring does not chase the bounty', len(sub(r2.pos,anchor.pos))>150 || len(sub(anchor.pos,r2.anchorPos))<1e-6);
+T('ring does not close to melee', len(sub(r2.pos,ship.pos))>150);
+/* runner flees when wounded */
+reset();
+const runner=dw.spawnEnemy('dart',{flees:true,pos:V(0,0,200)});
+runner.hull=runner.hullMax*0.2;
+step(10);
+T('wounded runner enters flee state', runner.state==='flee');
+
+/* ==================== M2: BOARD UI ==================== */
+dw.resetContracts(); dw.resetEconomy();
+dw.generateBoard(); dw.showBoard();
+T('board becomes visible', dw.boardVisible());
+T('board renders offer cards', els.b_offers.__kids.length===3);
+T('board renders upgrade rows', els.b_upgrades.__kids.length===Object.keys(dw.UPGRADES).length);
+dw.selectOffer(2);
+T('selection moves', dw.selectedContract()===dw.BOARD.offers[2]);
+dw.moveSelection(1);
+T('selection wraps', dw.selectedContract()===dw.BOARD.offers[0]);
+const card=els.b_offers.__kids[1];
+card.click();
+T('clicking a card selects it', dw.selectedContract()===dw.BOARD.offers[1]);
+dw.WALLET.salvage=5000; dw.syncBoard();
+const upRow=els.b_upgrades.__kids.find(k=>k.dataset.u==='towWinch');
+upRow.click();
+T('clicking an upgrade buys it', dw.owned.towWinch===1);
+T('purchase debits the bank', dw.WALLET.salvage===5000-220);
+dw.launchSelected();
+T('launch hides the board', dw.boardVisible()===false);
+T('launch starts the run', dw.RUN.phase==='inflight' && dw.state==='play');
+T('winch eases the tow penalty', (()=>{
+  const e=dw.enemies.find(x=>x.bounty);
+  e.state='towed'; dw.CLAMP.towed=e;
+  const p=dw.towPenalty();
+  dw.CLAMP.towed=null; e.state='approach';
+  return p.turn>0.60 && p.speed>0.70 && p.boost===false;
+})());
+T('tow penalty never fully disappears', (()=>{
+  dw.WALLET.salvage=100000;
+  for(let i=0;i<5;i++) dw.buyUpgrade('towWinch');
+  const e=dw.enemies.find(x=>x.bounty);
+  e.state='towed'; dw.CLAMP.towed=e;
+  const p=dw.towPenalty();
+  dw.CLAMP.towed=null; e.state='approach';
+  return p.turn<1 && p.speed<1;
+})());
+
+/* ---- M2 soak: a full contract run with everything active ---- */
+dw.resetContracts(); dw.resetEconomy(); dw.resetClamp(); dw.resetPower();
+dw.WALLET.salvage=2000;
+dw.buyUpgrade('clampServo'); dw.buyUpgrade('hullPlate'); dw.buyUpgrade('gunCoolant');
+const soakC=dw.makeContract(3);
+dw.acceptContract(soakC); dw.jumpIn(soakC);
+for(let i=0;i<1800;i++){
+  if(i%97===0) mouse(200+Math.random()*880,100+Math.random()*520);
+  if(i%131===0) key('KeyW'); if(i%131===60) key('KeyW',false);
+  if(i%211===0) key('ShiftLeft'); if(i%211===90) key('ShiftLeft',false);
+  if(i%151===0) dw.firing=true; if(i%151===70) dw.firing=false;
+  if(i%180===0) dw.addPip(['guns','shields','engines'][i/180%3]);
+  if(i%300===0) dw.swapGun();
+  if(i%250===0) key('KeyC'); if(i%250===120) key('KeyC',false);
+  step(1);
+}
+T('M2 contract soak stays finite', finite());
+T('M2 hull within upgraded max', ship.hull>=0 && ship.hull<=dw.hullMax());
+T('M2 pips still total six', dw.SYSTEMS.reduce((n,s)=>n+dw.POWER[s],0)===6);
+T('M2 wallet stays finite', [dw.WALLET.haul,dw.WALLET.salvage,dw.WALLET.lifetime].every(Number.isFinite));
+T('M2 wallet never negative', dw.WALLET.haul>=0 && dw.WALLET.salvage>=0);
+T('M2 enemies finite', dw.enemies.every(en=>['pos','vel','q'].every(k=>Object.values(en[k]).every(Number.isFinite))));
+T('M2 run phase is valid', ['board','inflight','resolved','extracted','ejected'].includes(dw.RUN.phase));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

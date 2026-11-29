@@ -30,7 +30,10 @@ export function renderCombat(){
     const d=vlen(vsub(e.pos,ship.pos));
     if(d>2400)continue;
     const dis=e.state==='disabled', tow=e.state==='towed';
-    const col=e.flash>0?'#ffffff':(tow?'#7dffa8':(dis?'#6f7f8a':'#ff8c3a'));
+    /* colour is the class system; a bounty gets a white core so the mark
+       reads before the name tag does */
+    const base=e.bounty?'#e8f6ff':(e.cls?e.cls.color:'#ff8c3a');
+    const col=e.flash>0?'#ffffff':(tow?'#7dffa8':(dis?'#6f7f8a':base));
     const alpha=(dis||tow)?0.6:0.95;
     if(tow){
       // tow line from our nose to the hulk
@@ -221,8 +224,16 @@ export function renderBoot(dt){
   bucketSeg(VIEW.W/2-bw/2,VIEW.H*0.62,VIEW.W/2-bw/2+bw*p,VIEW.H*0.62,'#59e6ff',2,0.9);
   flushBuckets();
   if(S.bootT>=2.3){
-    S.state='play'; S.playT=0;
+    /* M2: boot lands on the contract board, not straight into a fight.
+       The pocket is populated as a live backdrop; the sim stays frozen
+       until a contract is accepted and you jump. */
+    S.state='board'; S.playT=0;
     resetCombat();
     bark(BARKS.boot);
+    if(typeof onBootDone==='function')onBootDone();
   }
 }
+
+/* main registers this so render never has to import the board module. */
+export let onBootDone=null;
+export function setBootHandler(fn){onBootDone=fn;}

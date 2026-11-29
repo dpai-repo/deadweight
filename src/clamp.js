@@ -8,6 +8,8 @@ import { currentTarget } from './combat.js';
 import { BARKS } from './config.js';
 import { bark } from './barks.js';
 import { blip } from './audio.js';
+import { upgradeMods } from './economy.js';
+import { captureAllowed, creditSalvage, resolveBounty, RUN } from './contracts.js';
 
 export const CLAMP_RANGE = 48;     // m — must get genuinely close
 export const CLAMP_SPEED = 26;     // u/s — relative speed must be matched
@@ -26,9 +28,13 @@ export const CLAMP = {
 
 export function towing() { return !!CLAMP.towed; }
 export function towPenalty() {
-  return CLAMP.towed ? { turn: TOW_TURN, speed: TOW_SPEED, boost: false }
-                     : { turn: 1, speed: 1, boost: true };
+  if (!CLAMP.towed) return { turn: 1, speed: 1, boost: true };
+  const u = upgradeMods();
+  // the winch eases the penalty but never removes it — towing always costs
+  return { turn: Math.min(0.92, TOW_TURN * u.towTurn),
+           speed: Math.min(0.94, TOW_SPEED * u.towSpeed), boost: false };
 }
+export function clampTime() { return CLAMP_TIME * upgradeMods().clampTime; }
 
 /* Why can't we clamp right now? Returned for the HUD prompt. */
 export function clampInfo() {
@@ -37,6 +43,8 @@ export function clampInfo() {
   if (!e) return { ok: false, e: null, reason: 'NO TARGET' };
   if (e.state === 'towed') return { ok: false, e, reason: 'ALREADY TOWED' };
   if (e.state !== 'disabled') return { ok: false, e, reason: 'ENGINES LIVE — USE ION' };
+  if (e.bounty && RUN.active && !RUN.active.type.canCapture)
+    return { ok: false, e, reason: 'DEAD ONLY — NO PILOT ABOARD' };
   const dist = vlen(vsub(e.pos, ship.pos));
   const rel = vlen(vsub(e.vel, ship.vel));
   if (dist > CLAMP_RANGE) return { ok: false, e, dist, rel, reason: 'CLOSING — ' + Math.round(dist) + 'm / ' + CLAMP_RANGE + 'm' };
@@ -49,6 +57,10 @@ function capture(e) {
   e.state = 'towed'; e.stateT = 0;
   CLAMP.towed = e; CLAMP.target = null; CLAMP.progress = 0;
   CLAMP.captures++; CLAMP.salvage += TOW_VALUE;
+  /* a captured bounty settles the contract at the alive rate; a lesser
+     hulk is just towage credit. Either way it is HAUL until extraction. */
+  if (e.bounty) resolveBounty(true);
+  else creditSalvage(TOW_VALUE);
   bark(BARKS.clampDone, 'clampDone', 4);
   blip(660, 0.10, 0.06, 'sine'); blip(990, 0.22, 0.05, 'sine');
 }
@@ -111,7 +123,7 @@ export function updateClamp(dt, wantClamp) {
   if (wantClamp && info.ok) {
     if (CLAMP.target !== info.e) { CLAMP.target = info.e; CLAMP.progress = 0; bark(BARKS.clampStart, 'clampStart', 8); }
     const before = CLAMP.progress;
-    CLAMP.progress = Math.min(1, CLAMP.progress + dt / CLAMP_TIME);
+    CLAMP.progress = Math.min(1, CLAMP.progress + dt / clampTime());
     // ticking feedback each quarter of the channel
     if (Math.floor(before * 4) !== Math.floor(CLAMP.progress * 4)) blip(520 + CLAMP.progress * 400, 0.04, 0.03);
     if (CLAMP.progress >= 1) capture(info.e);

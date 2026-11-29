@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DEADWEIGHT — M1 First Kill</title>
+<title>DEADWEIGHT — M2 Contracts</title>
 <style>
   :root{
     --cyan:#59e6ff; --dim:#1e5f6e; --white:#e8f6ff; --amber:#ffb347;
@@ -63,6 +63,59 @@
   .lo[data-gun=ion].sel{border-color:#7ab8ff;box-shadow:0 0 14px rgba(122,184,255,.25) inset}
   .lo[data-gun=ion].sel b{color:#7ab8ff}
   .lotitle{font-size:10px;letter-spacing:3px;color:var(--dim);margin-top:18px}
+
+  /* ---- M2 contract board ---- */
+  #board{align-items:stretch;justify-content:flex-start;padding:22px 30px;overflow:auto}
+  .bhead{display:flex;align-items:baseline;gap:18px;border-bottom:1px solid var(--dim);
+         padding-bottom:10px;margin-bottom:14px}
+  .btitle{font-size:22px;letter-spacing:8px;color:var(--white)}
+  .bsub{font-size:10px;letter-spacing:2px;color:var(--dim)}
+  .bwallet{margin-left:auto;text-align:right;font-size:11px;letter-spacing:1px}
+  .bwallet b{font-size:16px;color:var(--green);font-weight:normal}
+  .bcols{display:flex;gap:22px;align-items:flex-start;flex:1;min-height:0}
+  .bleft{flex:1.55;min-width:0}
+  .bright{flex:1;min-width:250px}
+  .bsect{font-size:10px;letter-spacing:3px;color:var(--dim);margin:0 0 9px}
+  #b_offers{display:flex;flex-direction:column;gap:9px}
+  .offer{border:1px solid var(--dim);padding:10px 13px;cursor:pointer;text-align:left;
+         transition:border-color .15s,box-shadow .15s}
+  .offer:hover{border-color:var(--cyan)}
+  .offer.sel{border-color:var(--cyan);box-shadow:0 0 14px rgba(89,230,255,.18) inset}
+  .oh{display:flex;gap:12px;align-items:baseline;font-size:10px;letter-spacing:2px}
+  .cid{color:var(--dim)}
+  .ctype{font-weight:bold}
+  .tier{margin-left:auto;color:var(--amber);letter-spacing:2px}
+  .cname{font-size:19px;letter-spacing:5px;color:var(--white);margin:5px 0 2px}
+  .cpocket{font-size:10px;color:var(--dim);letter-spacing:1px}
+  .crule{font-size:11px;color:var(--cyan);margin:7px 0 6px;opacity:.85}
+  .pays{display:flex;gap:22px;margin:6px 0}
+  .pay{font-size:10px;letter-spacing:1px;color:var(--dim)}
+  .pay b{display:block;font-size:15px;font-weight:normal;margin-top:2px}
+  .cmeta{font-size:9px;color:var(--dim);letter-spacing:1px;margin-top:5px}
+  .chint{font-size:10px;color:var(--amber);opacity:.8;margin-top:5px}
+  .grn{color:var(--green)}.amb{color:var(--amber)}.red{color:var(--red)}.dim{color:var(--dim)}
+  #b_upgrades{display:flex;flex-direction:column;gap:6px}
+  .upg{border:1px solid var(--dim);padding:7px 11px;cursor:pointer;opacity:.5;
+       display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+  .upg.afford{opacity:1}
+  .upg.afford:hover{border-color:var(--green)}
+  .upg.maxed{opacity:.75;border-color:var(--green);cursor:default}
+  .uh{display:flex;gap:10px;font-size:11px;letter-spacing:2px;color:var(--white);flex:1}
+  .pips{color:var(--green);letter-spacing:2px}
+  .ud{font-size:9px;color:var(--dim);width:100%}
+  .ub{font-size:11px;color:var(--amber)}
+  .upg.maxed .ub{color:var(--green)}
+  .bfoot{display:flex;gap:12px;align-items:center;margin-top:14px;
+         border-top:1px solid var(--dim);padding-top:12px}
+  .bbtn{border:1px solid var(--cyan);color:var(--cyan);padding:9px 20px;cursor:pointer;
+        font-size:12px;letter-spacing:3px;background:none;font-family:inherit}
+  .bbtn:hover{background:rgba(89,230,255,.12)}
+  .bbtn.sec{border-color:var(--dim);color:var(--dim)}
+  .bbtn.sec:hover{border-color:var(--amber);color:var(--amber);background:none}
+  #b_loadhint{font-size:10px;letter-spacing:1px;flex:1}
+  #b_result{font-size:13px;letter-spacing:2px;margin-bottom:10px}
+  #b_result.hidden{display:none}
+  .bstats{font-size:9px;color:var(--dim);letter-spacing:1px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -70,7 +123,7 @@
 
 <div id="engage" class="overlay">
   <div class="title">DEADWEIGHT</div>
-  <div class="subtitle">M1 // FIRST KILL — HARDLIGHT SENSOR DISPLAY 61%</div>
+  <div class="subtitle">M2 // CONTRACTS — HARDLIGHT SENSOR DISPLAY 61%</div>
   <div class="ctrls">
     <div><b>MOUSE</b> steer (virtual stick — ship turns toward reticle)</div>
     <div><b>W / S</b> throttle up / down</div>
@@ -79,6 +132,8 @@
     <div><b>Q / E</b> lateral thrusters (interlock above 100 u/s)</div>
     <div><b>LMB / F</b> fire &nbsp;·&nbsp; <b>TAB</b> cycle target &nbsp;·&nbsp; <b>G</b> swap gun</div>
     <div><b>C</b> hold to clamp a disabled hulk &nbsp;·&nbsp; <b>X</b> release tow</div>
+    <div><b>1 / 2 / 3</b> power to guns / shields / engines &nbsp;·&nbsp; <b>0</b> balance</div>
+    <div><b>J</b> extract at a nav buoy (banks your haul) &nbsp;·&nbsp; <b>B</b> contract board</div>
     <div><b>A / D</b> roll &nbsp;·&nbsp; <b>R</b> reset &nbsp;·&nbsp; <b>M</b> mute</div>
     <div><b>T</b> tuning panel &nbsp;·&nbsp; <b>H</b> help</div>
   </div>
@@ -88,10 +143,44 @@
     <div class="lo" data-gun="ion"><b>ION</b><span>engine killer · capture tool · barely scratches hull</span></div>
   </div>
   <div class="engage">[ CLICK TO ENGAGE ]</div>
-  <div class="flavor">One DART is inbound. Put the green X on him and hold fire —
-    BOLTS kill the hull, ION kills the engines and leaves him drifting. Turn rate
-    peaks at corner speed; the RCS interlocks above 100 u/s because the tow insurer
-    refuses lateral thrust at speed. Desktop + mouse recommended.</div>
+  <div class="flavor">Pick a contract, pick a gun, jump in. BOLTS kill the hull; ION kills the
+    engines and leaves him drifting for the clamp. Alive pays more — but the tow
+    wrecks your handling, and nothing is banked until you extract at a nav buoy.
+    Hull zero means eject: the hold is lost, upgrades are not. Turn rate peaks at
+    corner speed; RCS interlocks above 100 u/s because the tow insurer refuses
+    lateral thrust at speed. Desktop + mouse recommended.</div>
+</div>
+
+<div id="board" class="overlay hidden">
+  <div class="bhead">
+    <span class="btitle">CONTRACT BOARD</span>
+    <span class="bsub">SALVAGE LIEN RECOVERY · TERMS NON-NEGOTIABLE</span>
+    <span class="bwallet">BANK <b id="b_bank">0 cr</b><br>
+      HAUL <span id="b_haul" class="dim">0 cr</span></span>
+  </div>
+  <div id="b_result" class="hidden"></div>
+  <div class="bcols">
+    <div class="bleft">
+      <div class="bsect">// AVAILABLE CONTRACTS — [W/S] SELECT · [ENTER] ACCEPT &amp; JUMP</div>
+      <div id="b_offers"></div>
+    </div>
+    <div class="bright">
+      <div class="bsect">// PRE-JUMP LOADOUT</div>
+      <div class="loadout" style="flex-direction:column">
+        <div class="lo sel" data-gun="bolts"><b>BOLTS</b><span>hull killer · the repo standard</span></div>
+        <div class="lo" data-gun="ion"><b>ION</b><span>engine killer · capture tool</span></div>
+      </div>
+      <div class="bsect" style="margin-top:16px">// UPGRADES — PERMANENT, SURVIVE EJECT</div>
+      <div id="b_upgrades"></div>
+      <div class="bstats" id="b_stats"></div>
+    </div>
+  </div>
+  <div class="bfoot">
+    <button id="b_launch" class="bbtn">ACCEPT &amp; JUMP</button>
+    <button id="b_reroll" class="bbtn sec">NEW OFFERS</button>
+    <button id="b_back" class="bbtn sec">CLEAR RUN</button>
+    <span id="b_loadhint"></span>
+  </div>
 </div>
 
 <div id="help" class="overlay hidden">

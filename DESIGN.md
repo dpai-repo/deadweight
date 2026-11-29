@@ -175,6 +175,42 @@ drops with rolled quality if captured alive; generic salvage if dead.
 Random loot tables live on derelicts/crates, not on aces — aces feel
 authored, not slot-machine.
 
+## 5b. M2 balance probe
+
+`node tools/probe-contracts.mjs` — an aim-bot flies generated contracts at each
+risk tier. Kill lines fire bolts at the lead pip; capture lines disable escorts
+with ion first, then close proportionally to a 30m station, brake to match, and
+hold the clamp.
+
+| Tier | Contract | Line | Outcome | Payout | Hull min |
+|---|---|---|---|---|---|
+| 1 | DEAD OR ALIVE | bolts / kill | killed | 450 | 100 |
+| 1 | DEAD OR ALIVE | ion / capture | **captured** | **900** | 72 |
+| 1 | WANTED ALIVE | bolts / kill | killed | **113** | 100 |
+| 1 | WANTED ALIVE | ion / capture | **captured** | **1170** | 100 |
+| 2 | DEAD OR ALIVE | bolts / kill | killed | 800 | 100 |
+| 2 | DEAD OR ALIVE | ion / capture | **captured** | **1980** | 58 |
+| 2 | WANTED ALIVE | bolts / kill | killed | **248** | 100 |
+| 2 | WANTED ALIVE | ion / capture | **captured** | **2080** | 65 |
+| 3 | DEAD OR ALIVE | bolts / kill | killed | 1290 | 79 |
+| 3 | DEAD OR ALIVE | ion / capture | **captured** | **2000** | 58 |
+| 3 | WANTED ALIVE | bolts / kill | killed | **250** | 100 |
+| 3 | WANTED ALIVE | ion / capture | **captured** | **2600** | 58 |
+
+**Reads as designed.** Capture pays ~2× and costs hull the kill line never
+loses; WANTED ALIVE punished with bolts pays a quarter of the capture fee.
+First kill lands in 2.5–3.3s, so the kill line stays fast and clean.
+
+Two real bugs surfaced while building this probe:
+
+1. **The disabled bounty despawned.** M1's 22s deferred-recovery timer deleted
+   drifting hulks to keep the practice pocket flowing. Applied to a contract
+   bounty it silently made the run unresolvable. Bounties are now exempt;
+   practice hulks still recover. Locked by a regression test.
+2. **The ring platform chased its anchor.** A 26 u/s turret cannot shadow a
+   100 u/s bounty. Area denial now holds a *point* — the bubble you must enter
+   to clamp and can leave if you'd rather not.
+
 ## 6. Core loop
 
 1. **Contract board** — 2–3 offers: target, payout, risk tier, modifier
@@ -316,11 +352,31 @@ math → config → state → world → audio → barks → combat → render �
     **-40% turn / -30% top speed / afterburner inhibited**. `X` releases.
     Towed hulks are immune to your own fire and don't hold a population
     slot, so the pocket keeps flowing while you haul.
-  - ⬜ Contract board → payout → upgrade, eject penalty, energy pips,
-    full roster (gunship, ring platform).
-- **M3 — the world.** Aces + threat budgets, WANTED ALIVE contracts,
-  signature modules, capture-alive polish, audio/juice pass,
-  (stretch) capital-ship contract.
+  - **✅ Contracts + economy (built, 234/234 tests).** Branch `m2-contracts`.
+    - **Contract board** on boot: three offers spanning risk tiers, each with
+      callsign, pocket, modifier, escort count, and **both payouts shown**
+      (kill vs capture) so the loadout choice is informed.
+    - **Three types:** DEAD ONLY (no pilot, capture impossible), DEAD OR
+      ALIVE (capture 2×), WANTED ALIVE (kill pays **25% scrap**, capture 2.6×).
+    - **Two pools:** HAUL (earned this run, at risk) vs BANK (extracted,
+      spendable). Nothing is money until you fly home.
+    - **Extraction:** once the bounty resolves, return within 260m of a nav
+      buoy and press `J`. The tow home is the last fight.
+    - **Eject:** hull zero under contract loses the entire haul, keeps bank
+      and upgrades. Practice mode keeps the forgiving M1 reboot.
+    - **Upgrades:** clamp servo, tow winch, hull plating, gun coolant, boost
+      cell — 3 levels each, rising cost, permanent. The winch *eases* tow
+      penalties but never removes them.
+    - **Reactor pips:** 6 pips across guns/shields/engines, max 4 each.
+      Adding always takes from another system. Baseline 2/2/2 is identity,
+      so M0/M1 flight law is untouched until you move them.
+    - **Full roster:** gunship (magenta, slow, heavy, stands off at 760m)
+      and ring platform (yellow, area denial anchored to a *point*, not a
+      ship — a 26 u/s turret cannot shadow a 100 u/s bounty).
+    - **RUNNER** modifier: bounty flees below 35% hull.
+  - *Awaiting pilot playtest.*
+- **M3 — the world.** Aces + threat budgets, signature modules,
+  capture-alive polish, audio/juice pass, (stretch) capital-ship contract.
 - **Later:** 4 ships / 4 pilots, station pockets, lien progression arc.
 
 ## 12. Open questions

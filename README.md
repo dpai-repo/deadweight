@@ -15,7 +15,7 @@ Canvas 2D. Zero runtime dependencies. All audio is synthesised. No assets.
 
 ```bash
 npm run dev        # serve on :8000  → open dev.html (ES modules) or index.html (bundle)
-npm run test:all   # build, then run the 120-check suite against BOTH build and modules
+npm run test:all   # build, then run the 234-check suite against BOTH build and modules
 ```
 
 No install step — there are no dependencies. Node 18+ for the tooling.
@@ -25,7 +25,7 @@ No install step — there are no dependencies. Node 18+ for the tooling.
 | `dev.html` | Development entry. Loads real ES modules from `src/`. **Edit sources, reload.** |
 | `index.html` | **Built deliverable.** One self-contained file, no network fetches. |
 | `build.mjs` | Concatenates `src/*.js` → `index.html`. Run after editing sources. |
-| `smoke.mjs` | 120-check headless suite. Runs the real game with a stubbed DOM/canvas. |
+| `smoke.mjs` | 234-check headless suite. Runs the real game with a stubbed DOM/canvas. |
 | `deploy.sh` | Pull, build, test, install to a web root, with rollback. See [DEPLOY.md](DEPLOY.md). |
 
 `index.html` is generated — **do not edit it directly.** Edit `src/`, then `npm run build`.
@@ -59,18 +59,23 @@ src/
   world.js     rocks, planet, derelict, buoys, stars, dust, DART mesh
   audio.js     all-synth WebAudio engine
   barks.js     ship AI voice
-  combat.js    DART AI, guns, subsystems, shatter, population (C container)
+  power.js     M2 reactor pips: guns/shields/engines        (POWER container)
+  economy.js   M2 haul vs bank, upgrades, eject penalty     (WALLET container)
+  contracts.js M2 board, run lifecycle, payout rules        (BOARD, RUN)
+  combat.js    enemy roster AI, guns, subsystems, shatter   (C container)
   clamp.js     M2 capture: hold-to-clamp channel, tow physics + penalties
   render.js    projection, clipping, glow buckets, solids, scene primitives (VIEW)
   hud.js       cockpit HUD + combat HUD
   ui.js        tuning panel, overlays, loadout selection    (I container)
+  board.js     M2 contract board / hangar DOM overlay
   main.js      bootstrap, input wiring, flight update, main loop, __dw hooks
 ```
 
 Dependency direction is acyclic:
 
 ```
-math → config → state → world → audio → barks → combat → clamp → render → hud → ui → main
+math → config → state → world → audio → barks → power → economy → contracts
+     → combat → clamp → render → hud → ui → board → main
 ```
 
 `main.js` owns all DOM/event wiring so `ui` never imports `main` — that keeps the
@@ -79,7 +84,7 @@ graph acyclic and avoids ES-module evaluation-order (TDZ) traps.
 ### Shared mutable state
 
 ES module imports are live **read-only** bindings, so cross-module mutable
-scalars live in four exported containers. Objects (`ship`, `params`, `enemies`,
+scalars live in exported containers. Objects (`ship`, `params`, `enemies`,
 `rocks`, …) are exported directly and mutated in place.
 
 | Container | Owner | Holds |
@@ -88,6 +93,10 @@ scalars live in four exported containers. Objects (`ship`, `params`, `enemies`,
 | `VIEW` | `render.js` | `W`, `H`, `DPR`, `focal`, `vignette`, `camB`, `camPos`, `shX`, `shY` |
 | `C` | `combat.js` | `kills`, `disabledCount`, `targetId`, `firing`, `heat`, `overheated`, `fireCool`, `gunSide`, `respawnT`, … |
 | `I` | `ui.js` | `mouseX`, `mouseY` |
+| `CLAMP` | `clamp.js` | `progress`, `target`, `towed`, `captures`, `salvage`, `breaking` |
+| `POWER` | `power.js` | `guns`, `shields`, `engines` (6 pips, max 4 each) |
+| `WALLET` | `economy.js` | `haul` (at risk), `salvage` (banked), `lifetime`, `lost`, `ejects`, `runs` |
+| `BOARD` / `RUN` | `contracts.js` | offers; active contract, phase, outcome, payout |
 
 Read/write them as `S.simT`, `VIEW.focal`, `C.heat`, `I.mouseX`.
 
@@ -128,6 +137,10 @@ strips `import`/`export`, so only `test:modules` catches module-graph mistakes.
 | G | swap BOLTS / ION |
 | **C (hold)** | clamp a disabled hulk — needs <48m and relative speed <26 u/s |
 | **X** | release the tow |
+| **1 / 2 / 3** | power pips → guns / shields / engines (takes from another system) |
+| **0** | balance pips 2/2/2 |
+| **J** | extract at a nav buoy (<260m) — banks the haul |
+| **B** | contract board (between runs) |
 | T | live tuning panel |
 | H | help · **M** mute · **R** reset |
 
@@ -139,3 +152,19 @@ target drifting.
 for 4 seconds while everything else is still shooting at you. Success clamps the
 hulk and credits salvage — but the tow costs **40% turn authority, 30% top speed,
 and your afterburner entirely**. You cannot run from a fight carrying a ship.
+
+**The loop (M2):** board → loadout → jump → resolve the bounty → **extract**.
+Earnings sit in **HAUL** (at risk) until you fly within 260m of a nav buoy and
+press **J**; only then do they become **BANK** and buy upgrades. Hull zero under
+contract means **eject: the hold is lost, upgrades and bank are not**.
+
+| Contract | Kill | Capture |
+|---|---|---|
+| DEAD ONLY | full | impossible — no pilot aboard |
+| DEAD OR ALIVE | base | **2x** |
+| WANTED ALIVE | **25% scrap** | **2.6x** |
+
+**Reactor pips:** six pips, max four per system, baseline 2/2/2 (all modifiers
+exactly 1.0). Guns cut heat and speed cooling; shields cut incoming damage and
+raise repair; engines raise top speed and turn authority. Adding always takes
+from another system — there is no free upgrade.

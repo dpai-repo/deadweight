@@ -26,6 +26,9 @@ jobs:
             exit 1
           fi
 
+      - name: Module import graph is sound
+        run: node tools/check-imports.mjs
+
       - name: Deploy script syntax
         run: bash -n deploy.sh
 

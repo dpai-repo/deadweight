@@ -3,9 +3,12 @@
 import { Q, V, clamp, qint, qmul, qnorm, qrot, rand, vadd, vcross, vdot, vlen, vnorm, vscale, vsub } from './math.js';
 import { BARKS, WEAPONS } from './config.js';
 import { S, basis, params, ship } from './state.js';
-import { DART_MESH, rocks } from './world.js';
+import { DART_MESH, GUNSHIP_MESH, RING_MESH, rocks } from './world.js';
 import { blip, boomSound, hitSound, laserSound, thud } from './audio.js';
 import { bark } from './barks.js';
+import { powerMods } from './power.js';
+import { hullMax, upgradeMods } from './economy.js';
+import { creditSalvage, resolveBounty, RUN } from './contracts.js';
 
 export const C = {
   kills:0, disabledCount:0, targetId:null, nextId:1,
@@ -15,22 +18,42 @@ export const C = {
 
 export const enemies=[], shots=[], debris=[];
 
-export function spawnDart(){
+/* M2 roster. Each class is a different problem, not a bigger dart:
+     dart    — fast, fragile, attack runs. Cheap.
+     gunship — slow, heavy, soaks damage, long-range fire. Won't dogfight.
+     ring    — stationary area denial. Orbits the bounty, punishes loitering,
+               which is exactly what the clamp channel requires. */
+export const CLASSES={
+  dart:{mesh:DART_MESH, r:9, hull:60, engines:40, turn:70, speed:100,
+        color:'#ff8c3a', scrap:25, fireRange:540, burst:4, dmg:7, shotSpeed:320},
+  gunship:{mesh:GUNSHIP_MESH, r:14, hull:150, engines:70, turn:34, speed:62,
+        color:'#ff5ad0', scrap:60, fireRange:760, burst:2, dmg:13, shotSpeed:280},
+  ring:{mesh:RING_MESH, r:16, hull:110, engines:95, turn:22, speed:26,
+        color:'#ffe14a', scrap:50, fireRange:620, burst:6, dmg:6, shotSpeed:300},
+};
+
+export function spawnEnemy(kind,opts={}){
+  const cls=CLASSES[kind]||CLASSES.dart;
   const dir=vnorm(V(rand(-1,1),rand(-0.35,0.35),rand(-1,1)));
-  const pos=vadd(ship.pos,vscale(dir,rand(550,850)));
-  C.dartSerial++;
+  const pos=opts.pos??vadd(ship.pos,vscale(dir,rand(550,850)));
   const e={
-    id:C.nextId++, name:'DART-'+String(C.dartSerial).padStart(2,'0'),
-    pos, q:Q(), vel:V(), r:9, mesh:DART_MESH,
-    hull:60, hullMax:60, engines:40, engMax:40,
+    id:C.nextId++, name:opts.name??(kind.toUpperCase()+'-'+String(++C.dartSerial).padStart(2,'0')),
+    kind, cls, pos, q:Q(), vel:V(), r:opts.r??cls.r, mesh:cls.mesh,
+    hull:opts.hull??cls.hull, hullMax:opts.hull??cls.hull,
+    engines:opts.engines??cls.engines, engMax:opts.engines??cls.engines,
     state:'approach', stateT:0, t:0, fireCool:rand(0.4,1.2), burst:0,
     escape:V(0,0,1), flash:0, dead:false,
+    bounty:!!opts.bounty, scrap:opts.scrap??cls.scrap,
+    flees:!!opts.flees, spin:kind==='ring'?rand(0.8,1.6):0,
+    anchor:opts.anchor??null,
   };
-  /* spawn already facing the player — no 2.6s turn-around on arrival */
   e.q=steerToward(e.q,vsub(ship.pos,pos),Math.PI);
-  e.vel=vscale(qrot(e.q,V(0,0,1)),60);
+  e.vel=vscale(qrot(e.q,V(0,0,1)),cls.speed*0.6);
   enemies.push(e);
+  return e;
 }
+
+export function spawnDart(){ return spawnEnemy('dart'); }
 
 export function steerToward(q,desired,maxRad){
   const f=qrot(q,V(0,0,1)), d=vnorm(desired);
@@ -121,15 +144,19 @@ export function killDart(e){
   spawnDebris(e); boomSound();
   S.shake=Math.min(S.shake+5,12);
   bark(BARKS.kill[Math.floor(Math.random()*BARKS.kill.length)],'kill',3);
+  /* the bounty itself settles the contract; lesser hostiles just pay scrap */
+  if(e.bounty) resolveBounty(false);
+  else creditSalvage(e.scrap ?? 25);
 }
 
 export function updateGuns(dt){
-  C.heat=clamp(C.heat-dt*0.34,0,1);
+  const pm=powerMods(), um=upgradeMods();
+  C.heat=clamp(C.heat-dt*0.34*pm.cool,0,1);
   if(C.overheated&&C.heat<0.30){C.overheated=false;bark(BARKS.cooled,'cooled',8);}
   C.fireCool-=dt;
   if(C.firing&&!C.overheated&&C.fireCool<=0){
     const w=WEAPONS[S.loadout];
-    C.fireCool=w.cool; C.heat=clamp(C.heat+w.heat,0,1);
+    C.fireCool=w.cool; C.heat=clamp(C.heat+w.heat*pm.heat*um.heat,0,1);
     if(C.heat>=1){C.overheated=true;bark(BARKS.overheat,'oh',10);}
     const B=basis();
     C.gunSide=-C.gunSide;
@@ -149,47 +176,92 @@ export function updateEnemy(e,dt){
     e.vel=vscale(e.vel,Math.exp(-0.12*dt));
     e.pos=vadd(e.pos,vscale(e.vel,dt));
     qint(e.q,V(0.10,0.16,0.30),dt);
-    /* M1: no clamp yet. The hulk drifts as a practice approach target,
-       then is logged for deferred recovery so the pocket keeps flowing.
-       M2 replaces this timer with the actual clamp channel. */
-    if(e.stateT>22){
+    /* M1 practice: the hulk drifts as an approach target, then is logged
+       for deferred recovery so the pocket keeps flowing.
+       A CONTRACT BOUNTY must never despawn — it is the win condition, and
+       silently deleting it would make the run unresolvable. */
+    if(e.stateT>22&&!e.bounty){
       e.dead=true; e.recovered=true;
       bark(BARKS.deferred,'deferred',8);
     }
     return;
   }
-  const turn=70*Math.PI/180;
+  const cls=e.cls||CLASSES.dart;
+  const turn=cls.turn*Math.PI/180;
   let desired, spd;
   const lead=vadd(ship.pos,vscale(ship.vel,clamp(dist/420,0,1.6)*0.7));
-  if(e.state==='approach'){
-    desired=vsub(lead,e.pos); spd=95;
-    if(dist<430){e.state='attack';e.stateT=0;e.burst=0;}
+
+  /* a wounded RUNNER bounty disengages — chase-down instead of a free kill */
+  if(e.flees&&e.hull<e.hullMax*0.35&&e.state!=='flee'){
+    e.state='flee'; e.stateT=0;
+    e.escape=vnorm(vsub(e.pos,ship.pos));
+    bark(BARKS.bountyFlees,'flees',10);
+  }
+
+  if(e.state==='flee'){
+    desired=e.escape; spd=cls.speed*1.25;
+  }else if(e.kind==='ring'){
+    /* area denial: hold station near the anchor (the bounty) and spin.
+       Does not chase — you can leave its bubble, but the clamp needs you
+       to stay in it. */
+    /* Area denial holds a POINT, not a ship. A 26 u/s platform cannot
+       shadow a 100 u/s bounty, and a turret that chases is not a turret.
+       Anchor to the bounty's station at spawn: the bubble you must enter
+       to clamp, and can leave if you'd rather not. */
+    const anchor=e.anchor&&!e.anchor.dead?e.anchor.pos:(e.anchorPos||ship.pos);
+    if(!e.anchorPos)e.anchorPos={x:anchor.x,y:anchor.y,z:anchor.z};
+    const ang=e.t*0.35+e.id;
+    const orbit=vadd(e.anchorPos,V(Math.cos(ang)*170,Math.sin(ang*0.7)*60,Math.sin(ang)*170));
+    desired=vsub(orbit,e.pos); spd=cls.speed;
+    e.state='attack';
+    e.fireCool-=dt;
+    if(dist<cls.fireRange&&e.fireCool<=0){
+      const f=qrot(e.q,V(0,0,1));
+      const wdir=vnorm(vsub(vadd(ship.pos,vscale(ship.vel,dist/cls.shotSpeed*0.5)),e.pos));
+      const spread=V(rand(-0.03,0.03),rand(-0.03,0.03),rand(-0.03,0.03));
+      shots.push({pos:vadd(e.pos,vscale(f,e.r*1.2)),prev:e.pos,
+        vel:vscale(vnorm(vadd(wdir,spread)),cls.shotSpeed),life:2.4,owner:'e',kind:'ebolt',dmg:cls.dmg});
+      laserSound('enemy'); e.burst++;
+      e.fireCool=e.burst>=cls.burst?2.2:0.18;
+      if(e.burst>=cls.burst)e.burst=0;
+    }
+  }else if(e.state==='approach'){
+    desired=vsub(lead,e.pos); spd=cls.speed*0.95;
+    if(dist<(e.kind==='gunship'?620:430)){e.state='attack';e.stateT=0;e.burst=0;}
   }else if(e.state==='attack'){
-    desired=vsub(lead,e.pos); spd=100;
+    /* gunships stand off and slug; darts close and joust */
+    if(e.kind==='gunship'){
+      desired=dist>520?vsub(lead,e.pos):vnorm(vsub(e.pos,ship.pos));
+      spd=cls.speed;
+    }else{
+      desired=vsub(lead,e.pos); spd=cls.speed;
+    }
     e.fireCool-=dt;
     const f=qrot(e.q,V(0,0,1));
     const aim=vdot(vnorm(toP),f);
-    if(aim>0.975&&dist<540&&e.fireCool<=0){
-      const wdir=vnorm(vsub(vadd(ship.pos,vscale(ship.vel,dist/320*0.6)),e.pos));
+    if(aim>0.975&&dist<cls.fireRange&&e.fireCool<=0){
+      const wdir=vnorm(vsub(vadd(ship.pos,vscale(ship.vel,dist/cls.shotSpeed*0.6)),e.pos));
       const spread=V(rand(-0.018,0.018),rand(-0.018,0.018),rand(-0.018,0.018));
       shots.push({pos:vadd(e.pos,vscale(f,e.r*2)),prev:e.pos,
-        vel:vscale(vnorm(vadd(wdir,spread)),320),life:2.4,owner:'e',kind:'ebolt'});
+        vel:vscale(vnorm(vadd(wdir,spread)),cls.shotSpeed),life:2.4,owner:'e',kind:'ebolt',dmg:cls.dmg});
       laserSound('enemy'); e.burst++;
-      e.fireCool=e.burst>=4?1.5:0.13;
-      if(e.burst>=4)e.burst=0;
+      e.fireCool=e.burst>=cls.burst?1.5:0.13;
+      if(e.burst>=cls.burst)e.burst=0;
     }
-    if(dist<95||e.stateT>2.6){
+    if(e.kind!=='gunship'&&(dist<95||e.stateT>2.6)){
       e.state='break'; e.stateT=0;
       const away=vnorm(vsub(e.pos,ship.pos));
       e.escape=vnorm(vadd(away,V(rand(-0.8,0.8),rand(-0.5,0.5),rand(-0.8,0.8))));
+    }else if(e.kind==='gunship'&&e.stateT>6){
+      e.state='reposition'; e.stateT=0;
     }
   }else if(e.state==='break'){
-    desired=e.escape; spd=118;
+    desired=e.escape; spd=cls.speed*1.18;
     if(e.stateT>2.0){e.state='reposition';e.stateT=0;}
   }else{
     const ang=e.t*0.6+e.id;
     const orbit=vadd(ship.pos,V(Math.cos(ang)*620,rand(-40,40),Math.sin(ang)*620));
-    desired=vsub(orbit,e.pos); spd=105;
+    desired=vsub(orbit,e.pos); spd=cls.speed*1.05;
     if(e.stateT>1.7){e.state='approach';e.stateT=0;}
   }
   /* rock avoidance: don't fly the DART through geometry */
@@ -238,7 +310,7 @@ export function updateCombat(dt){
     }else{
       const t=segSphere(s.prev,s.pos,ship.pos,5.5);
       if(t>=0){
-        ship.hull=clamp(ship.hull-7,0,100); ship.lastHit=S.simT;
+        ship.hull=clamp(ship.hull-(s.dmg??7)*powerMods().resist,0,hullMax()); ship.lastHit=S.simT;
         S.glitchT=Math.max(S.glitchT,0.18); S.shake=Math.min(S.shake+3,12);
         thud(); consumed=true;
         bark(BARKS.takingFire,'fire',9);
@@ -255,15 +327,41 @@ export function updateCombat(dt){
     if(d.life<=0)debris.splice(i,1);
   }
   for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1);
-  /* keep the practice populated — drifting hulks don't hold a slot,
-     so disabling with ion brings in a fresh threat instead of a dead pocket */
-  const active=enemies.filter(e=>e.state!=='disabled'&&e.state!=='towed').length;
-  if(active<params.darts){
-    C.respawnT-=dt;
-    if(C.respawnT<=0){spawnDart();C.respawnT=3.5;}
-  }else C.respawnT=3.5;
+  /* Practice mode keeps the pocket populated. Under a contract the pocket
+     is finite and authored — clearing it must actually mean something. */
+  if(!RUN.active){
+    const active=enemies.filter(e=>e.state!=='disabled'&&e.state!=='towed').length;
+    if(active<params.darts){
+      C.respawnT-=dt;
+      if(C.respawnT<=0){spawnDart();C.respawnT=3.5;}
+    }else C.respawnT=3.5;
+  }
   if(C.targetId!=null&&!enemies.some(e=>e.id===C.targetId))pickTarget();
   if(C.targetId==null)pickTarget();
+}
+
+/* Build the pocket for an accepted contract: one bounty plus a threat-budget
+   escort mix. Higher tiers buy gunships and rings, not just more darts. */
+export function spawnContract(c){
+  enemies.length=0; shots.length=0; debris.length=0;
+  C.kills=0; C.disabledCount=0; C.targetId=null; C.heat=0; C.overheated=false;
+  C.firing=false; C.fireCool=0; C.respawnT=0; C.dartSerial=0;
+  const b=spawnEnemy('dart',{
+    name:c.callsign, bounty:true, hull:c.hull, engines:c.engines,
+    r:11, scrap:40, flees:c.mod.key==='runner',
+  });
+  RUN.bountyId=b.id;
+  C.targetId=b.id;
+  let budget=c.escorts;
+  let guard=0;
+  while(budget>0&&guard++<12){
+    let kind='dart';
+    if(c.tier>=3&&budget>=2&&guard%3===0){kind='ring';budget-=2;}
+    else if(c.tier>=2&&budget>=2&&guard%2===0){kind='gunship';budget-=2;}
+    else {kind='dart';budget-=1;}
+    spawnEnemy(kind,kind==='ring'?{anchor:b}:{});
+  }
+  return b;
 }
 
 export function resetCombat(){

@@ -9,7 +9,10 @@ import { barkState } from './barks.js';
 import { C, currentTarget, leadTime } from './combat.js';
 import { NEAR, VIEW, bucketSeg, flushBuckets, proj, toCam, vtext } from './render.js';
 import { I } from './ui.js';
-import { CLAMP, CLAMP_RANGE, CLAMP_TIME, clampInfo, towing } from './clamp.js';
+import { CLAMP, CLAMP_RANGE, CLAMP_TIME, clampInfo, clampTime, towing } from './clamp.js';
+import { POWER, PIP_MAX, powerMods } from './power.js';
+import { WALLET, hullMax } from './economy.js';
+import { RUN } from './contracts.js';
 
 export function renderCombatHUD(A){
   const cx=VIEW.W/2+VIEW.shX, cy=VIEW.H/2+VIEW.shY;
@@ -33,7 +36,8 @@ export function renderCombatHUD(A){
       }
       flushBuckets();
       const tx=p.x+rad+8*VIEW.DPR, ty=p.y-rad;
-      vtext(e.name+(dis?' · DISABLED':''),tx,ty,10,boxCol,A(0.95));
+      vtext(e.name+(dis?' · DISABLED':''),tx,ty,10,e.bounty?'#e8f6ff':boxCol,A(0.95));
+      if(e.bounty)vtext('◆ BOUNTY',tx,ty-13*VIEW.DPR,9,'#e8f6ff',A(0.9));
       vtext(Math.round(dist)+'m',tx,ty+13*VIEW.DPR,10,dim,A(0.85));
       /* hull + engine bars */
       const bw=54*VIEW.DPR;
@@ -90,8 +94,52 @@ export function renderCombatHUD(A){
         +'   CAPTURED '+String(CLAMP.captures).padStart(2,'0'),
         20*VIEW.DPR,54*VIEW.DPR,10,(C.kills||C.disabledCount||CLAMP.captures)?green:dim,A(0.85));
   vtext('[LMB/F] FIRE  [TAB] TARGET  [G] SWAP GUN  [C] CLAMP  [X] RELEASE',20*VIEW.DPR,70*VIEW.DPR,8,dim,A(0.6));
+  /* wallet: banked vs at-risk haul. The distinction is the stake. */
+  vtext('BANK '+WALLET.salvage+' cr',20*VIEW.DPR,86*VIEW.DPR,10,dim,A(0.8));
+  if(WALLET.haul>0){
+    const pulse=0.75+0.25*Math.abs(Math.sin(S.simT*2));
+    vtext('HAUL '+WALLET.haul+' cr  · AT RISK',20*VIEW.DPR,102*VIEW.DPR,11,amber,A(0.9)*pulse);
+  }
   if(CLAMP.salvage>0)
-    vtext('SALVAGE '+CLAMP.salvage+' cr',20*VIEW.DPR,86*VIEW.DPR,10,amber,A(0.85));
+    vtext('TOWED VALUE '+CLAMP.salvage+' cr',20*VIEW.DPR,118*VIEW.DPR,9,dim,A(0.7));
+
+  /* ---- contract strip ---- */
+  if(RUN.active){
+    const c=RUN.active;
+    vtext(c.id+' · '+c.type.label+' · '+c.callsign,
+          cx,20*VIEW.DPR,11,c.type.color,A(0.9),'center');
+    if(RUN.phase==='inflight'){
+      const pay=c.type.canCapture
+        ? ('KILL '+c.killPay+' cr   /   CAPTURE '+c.capturePay+' cr')
+        : ('KILL '+c.killPay+' cr   /   NO PILOT ABOARD');
+      vtext(pay,cx,36*VIEW.DPR,9,dim,A(0.75),'center');
+    }else if(RUN.phase==='resolved'){
+      const blink=0.6+0.4*Math.abs(Math.sin(S.simT*4));
+      vtext(RUN.message,cx,36*VIEW.DPR,11,green,A(0.95),'center');
+      vtext('RETURN TO A NAV BUOY · HOLD [J] TO EXTRACT',cx,52*VIEW.DPR,9,amber,A(0.85)*blink,'center');
+    }
+  }
+
+  /* ---- reactor pips (bottom centre-left) ---- */
+  {
+    const px=cx-108*VIEW.DPR, py=VIEW.H-96*VIEW.DPR;
+    const cols={guns:'#ff5a5a',shields:'#7ab8ff',engines:'#7dffa8'};
+    const labels={guns:'GUN',shields:'SHD',engines:'ENG'};
+    let row=0;
+    for(const sys of ['guns','shields','engines']){
+      const y=py+row*13*VIEW.DPR;
+      vtext(labels[sys],px,y,8,dim,A(0.75));
+      for(let i=0;i<PIP_MAX;i++){
+        const on=i<POWER[sys];
+        const bx=px+30*VIEW.DPR+i*9*VIEW.DPR;
+        bucketSeg(bx,y-4*VIEW.DPR,bx+6*VIEW.DPR,y-4*VIEW.DPR,
+                  on?cols[sys]:dim,on?3:1.5,A(on?0.95:0.3));
+      }
+      row++;
+    }
+    flushBuckets();
+    vtext('[1/2/3] POWER  [0] BALANCE',px,py+42*VIEW.DPR,7,dim,A(0.5));
+  }
 
   /* ---- clamp: eligibility prompt, channel ring, tow status ---- */
   const ci=clampInfo();
@@ -223,13 +271,14 @@ export function renderHUD(){
 
   /* hull bar (right) */
   const hx=VIEW.W-64*VIEW.DPR, hh=VIEW.H*0.24, hy0=VIEW.H*0.34;
-  const hullCol=ship.hull>60?green:(ship.hull>30?amber:red);
+  const hmax=hullMax();
+  const hullCol=ship.hull>hmax*0.6?green:(ship.hull>hmax*0.3?amber:red);
   bucketSeg(hx,hy0,hx,hy0+hh,dim,1.2,A(0.8));
-  const hfy=hy0+hh*(1-ship.hull/100);
+  const hfy=hy0+hh*(1-ship.hull/hmax);
   bucketSeg(hx,hfy,hx,hy0+hh,hullCol,2.2,A(0.9)*flick);
   flushBuckets();
   vtext('HULL',hx+6*VIEW.DPR,hy0-26*VIEW.DPR,10,dim,A(0.9),'right');
-  vtext(Math.round(ship.hull)+'%',hx+6*VIEW.DPR,hy0-12*VIEW.DPR,15,hullCol,A(0.95)*flick,'right');
+  vtext(Math.round(ship.hull/hmax*100)+'%',hx+6*VIEW.DPR,hy0-12*VIEW.DPR,15,hullCol,A(0.95)*flick,'right');
   vtext('SENSOR 61%',hx+6*VIEW.DPR,hy0+hh+16*VIEW.DPR,9,dim,A(0.7)*flick,'right');
 
   /* radar: Elite-style oval with vertical stems */
@@ -277,13 +326,21 @@ export function renderHUD(){
   vtext('WRECK  '+Math.round(wd)+'m',navX,36*VIEW.DPR,11,dim,A(0.8),'right');
 
   /* title block */
-  vtext('DEADWEIGHT // M1 FIRST KILL',20*VIEW.DPR,20*VIEW.DPR,11,dim,A(0.9));
+  vtext('DEADWEIGHT // M2 CONTRACTS',20*VIEW.DPR,20*VIEW.DPR,11,dim,A(0.9));
   vtext("POCKET K-7 'DRIFTWOOD'",20*VIEW.DPR,36*VIEW.DPR,10,dim,A(0.65));
 
   /* warnings */
   const blink=Math.sin(S.simT*6)>0?1:0.25;
   if(S.boundaryWarn)vtext('— SENSOR RANGE LIMIT · RETURN —',cx,VIEW.H*0.16,13,amber,A(0.95)*blink,'center');
-  if(ship.hull<30)vtext('HULL CRITICAL',cx,VIEW.H*0.20,13,red,A(0.95)*blink,'center');
+  if(ship.hull<hullMax()*0.3)vtext('HULL CRITICAL',cx,VIEW.H*0.20,13,red,A(0.95)*blink,'center');
+  /* extraction proximity cue — only once the bounty is resolved */
+  if(RUN.phase==='resolved'){
+    let nd=1e9,nb=null;
+    for(const b of buoys){const d=vlen(vsub(b.pos,ship.pos));if(d<nd){nd=d;nb=b;}}
+    const near=nd<260;
+    vtext((near?'IN RANGE · ':'')+'BUOY '+nb.name+'  '+Math.round(nd)+'m'+(near?'  — [J] EXTRACT':''),
+          cx,VIEW.H*0.24,11,near?green:amber,A(0.9),'center');
+  }
 
   /* AI bark line, typed */
   if(barkState.text){

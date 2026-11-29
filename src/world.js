@@ -117,3 +117,47 @@ export function makeDartMesh(){
 }
 
 export const DART_MESH=makeDartMesh();
+
+/* M2 roster. Colour is the class system: orange dart, magenta gunship,
+   yellow ring. Silhouette must read at a glance before the name tag does. */
+export function makeGunshipMesh(){
+  // boxy brick: wide slab hull, twin nacelles, stubby nose
+  const verts=[
+    V(-1.5,0.7,1.1),V(1.5,0.7,1.1),V(1.5,-0.7,1.1),V(-1.5,-0.7,1.1),
+    V(-1.5,0.7,-1.4),V(1.5,0.7,-1.4),V(1.5,-0.7,-1.4),V(-1.5,-0.7,-1.4),
+    V(0,0,2.0),                       // nose
+    V(-2.3,0,-0.6),V(2.3,0,-0.6),     // nacelle tips
+  ];
+  const faces=[
+    [0,1,8],[1,2,8],[2,3,8],[3,0,8],
+    [4,6,5],[4,7,6],
+    [0,4,5],[0,5,1],
+    [3,2,6],[3,6,7],
+    [0,3,7],[0,7,4],
+    [1,5,6],[1,6,2],
+    [4,9,7],[5,6,10],
+  ];
+  return finalize({verts,faces});
+}
+
+export function makeRingMesh(){
+  // spinning turret platform: an octagonal ring around a small core
+  const verts=[], faces=[], n=8, R=2.0;
+  for(let i=0;i<n;i++){
+    const a=(i/n)*Math.PI*2;
+    verts.push(V(Math.cos(a)*R,Math.sin(a)*R,0.35));
+    verts.push(V(Math.cos(a)*R,Math.sin(a)*R,-0.35));
+  }
+  const c0=verts.length; verts.push(V(0,0,0.75));
+  const c1=verts.length; verts.push(V(0,0,-0.75));
+  for(let i=0;i<n;i++){
+    const a=i*2, b=((i+1)%n)*2;
+    faces.push([a,b,b+1],[a,b+1,a+1]);   // outer band
+    faces.push([c0,a,b]);                // front spokes
+    faces.push([c1,b+1,a+1]);            // rear spokes
+  }
+  return finalize({verts,faces});
+}
+
+export const GUNSHIP_MESH=makeGunshipMesh();
+export const RING_MESH=makeRingMesh();
