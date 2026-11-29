@@ -57,8 +57,37 @@ Each run:
 6. Sets ownership + `755` dirs / `644` files, restores SELinux contexts
 7. Verifies size **and sha256** against the source, then probes HTTP
 
-Steps 2–3 are skipped gracefully if the host has no Node — the committed
-bundle is the deliverable, so a bare static host works fine.
+Steps 2–3 require **Node >= 18**. If Node is missing or too old they are
+skipped with a warning and the deploy still completes — the committed
+`index.html` is prebuilt and needs no Node at all. A *genuine* test failure,
+by contrast, aborts before anything is installed.
+
+### Node version
+
+`smoke.mjs` uses top-level `await`, which Node 12 rejects at parse time with
+`SyntaxError: Unexpected reserved word`. Debian/Ubuntu ship Node 12 in their
+default repos, so this is common. Check with:
+
+```bash
+node --version
+```
+
+If it's below 18, either install a current Node:
+
+```bash
+# NodeSource (Debian/Ubuntu)
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt-get install -y nodejs
+```
+
+…or just skip the tooling on the host and let CI do the testing:
+
+```bash
+sudo ./deploy.sh --no-build --no-test
+```
+
+The second option is perfectly safe: CI already ran the full suite on the
+exact commit you're deploying, and the bundle is committed to the repo.
 
 ---
 
@@ -174,6 +203,8 @@ first user interaction, as browsers require.
 | 404 | web root isn't `/var/www/html` — pass `--dest` |
 | old build still showing | browser cache — hard refresh, or set `Cache-Control` above |
 | `cannot fast-forward` | host checkout diverged — `--reset` or `--no-pull` |
+| `SyntaxError: Unexpected reserved word` in smoke.mjs | Node < 18 — see [Node version](#node-version), or `--no-build --no-test` |
+| deploy stops at "Running smoke suite" | a real assertion failed; the log prints which. Nothing was installed |
 | `index.html is stale` warning | run `node build.mjs` in the repo and commit it |
 | SELinux denial on RHEL/Fedora | handled automatically via `restorecon`; check `ausearch -m avc` |
 | blank page | open `dev.html` via `--dev` for readable stack traces |

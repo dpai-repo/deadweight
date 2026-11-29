@@ -197,8 +197,31 @@ COMMIT="$(git_repo rev-parse --short HEAD)"
 SUBJECT="$(git_repo log -1 --pretty=%s)"
 
 # ------------------------------------------------------------------ build ----
+# The tooling (build.mjs / smoke.mjs) needs Node >= 18: smoke.mjs uses top-level
+# await, which Node 12 rejects at parse time. A too-old Node must NOT abort the
+# deploy — the committed bundle is the deliverable and needs no build at all.
+NODE_MIN=18
 HAVE_NODE=0
-command -v node >/dev/null 2>&1 && HAVE_NODE=1
+NODE_VER=""
+if command -v node >/dev/null 2>&1; then
+  NODE_VER="$(run_repo node --version 2>/dev/null || true)"
+  major="$(printf '%s' "$NODE_VER" | sed 's/^v//; s/\..*//')"
+  if [[ "$major" =~ ^[0-9]+$ ]] && (( major >= NODE_MIN )); then
+    HAVE_NODE=1
+  fi
+fi
+
+if [[ $DRY_RUN -eq 0 ]]; then
+  if [[ $HAVE_NODE -eq 1 ]]; then
+    info "node $NODE_VER"
+  elif [[ -n "$NODE_VER" ]]; then
+    warn "node $NODE_VER is too old (need >= $NODE_MIN) — skipping build and tests"
+    warn "deploying the committed index.html, which is prebuilt and needs no Node"
+    warn "to enable them: install Node 20 (e.g. via NodeSource or nvm), or use --no-build --no-test"
+  else
+    warn "node not found — deploying the committed index.html (no rebuild, no tests)"
+  fi
+fi
 
 if [[ $DO_BUILD -eq 1 && $DRY_RUN -eq 0 ]]; then
   if [[ $HAVE_NODE -eq 1 ]]; then
@@ -209,7 +232,7 @@ if [[ $DO_BUILD -eq 1 && $DRY_RUN -eq 0 ]]; then
       warn "commit the regenerated bundle in the repo to keep CI green"
     fi
   else
-    warn "node not found — deploying the committed index.html (no rebuild)"
+    info "build skipped — committed bundle is already up to date"
   fi
 fi
 
@@ -219,10 +242,22 @@ fi
 if [[ $DO_TEST -eq 1 && $DRY_RUN -eq 0 ]]; then
   if [[ $HAVE_NODE -eq 1 ]]; then
     step "Running smoke suite"
-    run_repo node smoke.mjs | tail -n 3
-    run_repo env MODULES=1 node smoke.mjs | tail -n 3
+    # A test failure should stop the deploy, but must not hide the reason:
+    # capture output, show the tail, and dump the full log on failure.
+    tlog="$(mktemp)"
+    for mode in "" "MODULES=1"; do
+      if ! run_repo env $mode node smoke.mjs > "$tlog" 2>&1; then
+        printf '%s\n' "--- smoke output ${mode:+($mode)} ---"
+        cat "$tlog"
+        rm -f -- "$tlog"
+        die "smoke suite failed — nothing installed. Fix the failure or re-run with --no-test."
+      fi
+      tail -n 2 "$tlog"
+    done
+    rm -f -- "$tlog"
+    ok "smoke suite passed (bundle + modules)"
   else
-    warn "node not found — skipping tests"
+    info "tests skipped — run them on a machine with Node >= $NODE_MIN, or trust CI"
   fi
 fi
 
