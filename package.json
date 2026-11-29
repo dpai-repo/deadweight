@@ -1,0 +1,16 @@
+{
+  "name": "deadweight",
+  "version": "0.1.0",
+  "description": "First-person vector space shooter — bounty-hunting scavenger sim. Canvas 2D, zero runtime dependencies.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node smoke.mjs",
+    "test:modules": "MODULES=1 node smoke.mjs",
+    "test:all": "node build.mjs && node smoke.mjs && MODULES=1 node smoke.mjs",
+    "dev": "python3 -m http.server 8000 --bind 0.0.0.0",
+    "split": "node tools/split.mjs"
+  },
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,224 @@
+/* Canvas 2D vector pipeline: projection, clipping, glow buckets, solids, scene. */
+
+import { V, clamp, qrot, vadd, vdot, vlen, vnorm, vscale, vsub } from './math.js';
+import { BARKS, WEAPONS } from './config.js';
+import { S, params, ship } from './state.js';
+import { bark } from './barks.js';
+import { debris, enemies, enginePos, resetCombat, shots } from './combat.js';
+
+export const VIEW = {
+  W:1280, H:720, DPR:1, focal:500, vignette:null,
+  camB:null, camPos:null, shX:0, shY:0,
+};
+
+export const canvas=document.getElementById('game');
+
+export const ctx=canvas.getContext('2d');
+
+export function resize(){
+  VIEW.DPR=Math.min(window.devicePixelRatio||1,1.75);
+  VIEW.W=Math.floor(window.innerWidth*VIEW.DPR); VIEW.H=Math.floor(window.innerHeight*VIEW.DPR);
+  canvas.width=VIEW.W; canvas.height=VIEW.H;
+  VIEW.vignette=ctx.createRadialGradient(VIEW.W/2,VIEW.H/2,Math.min(VIEW.W,VIEW.H)*0.38,VIEW.W/2,VIEW.H/2,Math.max(VIEW.W,VIEW.H)*0.72);
+  VIEW.vignette.addColorStop(0,'rgba(0,0,0,0)'); VIEW.vignette.addColorStop(1,'rgba(0,0,0,0.55)');
+}
+
+window.addEventListener('resize',resize); resize();
+
+export function renderCombat(){
+  for(const e of enemies){
+    const d=vlen(vsub(e.pos,ship.pos));
+    if(d>2400)continue;
+    const dis=e.state==='disabled';
+    const col=e.flash>0?'#ffffff':(dis?'#6f7f8a':'#ff8c3a');
+    const alpha=dis?0.6:0.95;
+    if(params.solid)drawSolid(e,e.pos,e.r,col,'#050302',1.2,alpha,e.q);
+    else drawWire(e,e.pos,e.r,col,1.2,alpha,e.q);
+    /* engine glow: a live thruster tick, dark when disabled */
+    if(!dis){
+      const ep=enginePos(e), c=toCam(ep);
+      if(c.z>NEAR){
+        const p=proj(c), s=2.5*VIEW.DPR;
+        bucketSeg(p.x-s,p.y,p.x+s,p.y,'#ffd9a0',1.6,0.8);
+      }
+    }
+    flushBuckets();
+  }
+  for(const s of shots){
+    const tail=vsub(s.pos,vscale(vnorm(s.vel),s.owner==='p'?26:20));
+    const col=s.owner==='e'?'#ff6a4a':WEAPONS[s.kind].color;
+    seg3(tail,s.pos,col,s.owner==='p'?1.8:1.6,0.95);
+  }
+  for(const d of debris){
+    const a=clamp(d.life/d.max,0,1);
+    seg3(vadd(d.pos,d.a),vadd(d.pos,d.b),'#ff8c3a',1.2,0.85*a);
+  }
+  flushBuckets();
+}
+
+export const NEAR=0.5;
+
+export function toCam(p){
+  const d=vsub(p,VIEW.camPos);
+  return V(vdot(d,VIEW.camB.r),vdot(d,VIEW.camB.u),vdot(d,VIEW.camB.f));
+}
+
+export function proj(c){return {x:VIEW.W/2+c.x*VIEW.focal/c.z+VIEW.shX, y:VIEW.H/2-c.y*VIEW.focal/c.z+VIEW.shY};}
+
+export function seg3(a,b,color,w,alpha){
+  let ca=toCam(a),cb=toCam(b);
+  if(ca.z<NEAR&&cb.z<NEAR)return;
+  if(ca.z<NEAR||cb.z<NEAR){
+    const t=(NEAR-ca.z)/(cb.z-ca.z);
+    const m=V(ca.x+(cb.x-ca.x)*t, ca.y+(cb.y-ca.y)*t, NEAR);
+    if(ca.z<NEAR)ca=m; else cb=m;
+  }
+  const pa=proj(ca),pb=proj(cb);
+  let j=S.glitchT>0?S.glitchT*3*VIEW.DPR:0;
+  const jx=()=>j?(Math.random()*2-1)*j:0;
+  bucketSeg(pa.x+jx(),pa.y+jx(),pb.x+jx(),pb.y+jx(),color,w,alpha);
+}
+
+export const buckets=new Map();
+
+export function bucketSeg(x1,y1,x2,y2,color,w,a){
+  if(a<=0.01)return;
+  const key=color+'|'+w+'|'+a.toFixed(2);
+  let b=buckets.get(key);
+  if(!b){b={color,w,a,segs:[]};buckets.set(key,b);}
+  b.segs.push(x1,y1,x2,y2);
+}
+
+export function flushBuckets(){
+  ctx.globalCompositeOperation='lighter';
+  ctx.lineCap='round';
+  for(const b of buckets.values()){
+    ctx.beginPath();
+    const s=b.segs;
+    for(let i=0;i<s.length;i+=4){ctx.moveTo(s[i],s[i+1]);ctx.lineTo(s[i+2],s[i+3]);}
+    ctx.strokeStyle=b.color;
+    ctx.lineWidth=b.w*3*VIEW.DPR; ctx.globalAlpha=b.a*0.22; ctx.stroke();
+    ctx.lineWidth=b.w*VIEW.DPR; ctx.globalAlpha=b.a; ctx.stroke();
+  }
+  buckets.clear();
+  ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
+}
+
+export function vtext(str,x,y,size,color,alpha,align){
+  if(alpha<=0.01)return;
+  ctx.font=(size*VIEW.DPR)+'px ui-monospace,Menlo,Consolas,monospace';
+  ctx.textAlign=align||'left'; ctx.textBaseline='middle';
+  ctx.globalAlpha=alpha; ctx.fillStyle=color;
+  ctx.shadowColor=color; ctx.shadowBlur=7*VIEW.DPR;
+  ctx.fillText(str,x,y);
+  ctx.shadowBlur=0; ctx.globalAlpha=1;
+}
+
+export function drawSolid(obj,pos,radius,edgeColor,fillColor,edgeW,edgeA,q){
+  const wv=obj.mesh.verts.map(v=>vadd(pos,qrot(q,vscale(v,radius))));
+  const cv=wv.map(toCam);
+  const front=[];
+  for(let i=0;i<obj.mesh.faces.length;i++){
+    const f=obj.mesh.faces[i];
+    const nW=qrot(q,obj.mesh.normals[i]);
+    const cenW=vscale(vadd(vadd(wv[f[0]],wv[f[1]]),wv[f[2]]),1/3);
+    if(vdot(nW,vsub(cenW,VIEW.camPos))>=0)continue; // backface
+    const z=(cv[f[0]].z+cv[f[1]].z+cv[f[2]].z)/3;
+    front.push({f,z});
+  }
+  front.sort((a,b)=>b.z-a.z);
+  ctx.globalCompositeOperation='source-over';
+  for(const {f} of front){
+    if(cv[f[0]].z<NEAR||cv[f[1]].z<NEAR||cv[f[2]].z<NEAR)continue;
+    const p0=proj(cv[f[0]]),p1=proj(cv[f[1]]),p2=proj(cv[f[2]]);
+    ctx.beginPath(); ctx.moveTo(p0.x,p0.y); ctx.lineTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y);
+    ctx.closePath(); ctx.fillStyle=fillColor; ctx.fill();
+  }
+  for(const {f} of front){
+    for(let i=0;i<3;i++){
+      const a=f[i],b=f[(i+1)%3];
+      seg3(wv[a],wv[b],edgeColor,edgeW,edgeA);
+    }
+  }
+}
+
+export function drawWire(obj,pos,radius,edgeColor,edgeW,edgeA,q){
+  const wv=obj.mesh.verts.map(v=>vadd(pos,qrot(q,vscale(v,radius))));
+  for(const [a,b] of obj.mesh.edges)seg3(wv[a],wv[b],edgeColor,edgeW,edgeA);
+}
+
+export function renderCockpit(){
+  const swayX=clamp(-ship.w.y*40-(ship.strafe||0)*4,-9,9)*VIEW.DPR, swayY=clamp(ship.w.x*40,-7,7)*VIEW.DPR;
+  const c='#1e5f6e', hi='#3a8fa3';
+  const X=x=>x*VIEW.W+swayX, Y=y=>y*VIEW.H+swayY;
+  const S=(x1,y1,x2,y2,col,w,a)=>bucketSeg(X(x1),Y(y1),X(x2),Y(y2),col,w,a);
+  // corner struts
+  S(0,0.16,0.09,0.30,c,1.4,0.9); S(0.09,0.30,0.115,0.62,c,1.4,0.9);
+  S(1,0.16,0.91,0.30,c,1.4,0.9); S(0.91,0.30,0.885,0.62,c,1.4,0.9);
+  S(0,0.16,0.055,0.10,hi,1,0.7); S(1,0.16,0.945,0.10,hi,1,0.7);
+  S(0.115,0.62,0.16,0.80,c,1.4,0.9); S(0.885,0.62,0.84,0.80,c,1.4,0.9);
+  // top frame ticks
+  S(0.30,0,0.33,0.045,c,1,0.6); S(0.70,0,0.67,0.045,c,1,0.6);
+  S(0.46,0,0.47,0.03,c,1,0.5); S(0.54,0,0.53,0.03,c,1,0.5);
+  flushBuckets();
+  // dash: filled black polygon so world doesn't bleed through
+  ctx.globalCompositeOperation='source-over';
+  ctx.beginPath();
+  ctx.moveTo(X(0),Y(1)); ctx.lineTo(X(0),Y(0.86)); ctx.lineTo(X(0.16),Y(0.80));
+  ctx.lineTo(X(0.36),Y(0.88)); ctx.lineTo(X(0.64),Y(0.88)); ctx.lineTo(X(0.84),Y(0.80));
+  ctx.lineTo(X(1),Y(0.86)); ctx.lineTo(X(1),Y(1)); ctx.closePath();
+  ctx.fillStyle='#010304'; ctx.fill();
+  S(0,0.86,0.16,0.80,hi,1.2,0.9); S(0.16,0.80,0.36,0.88,c,1.2,0.9);
+  S(0.36,0.88,0.64,0.88,hi,1.2,0.9); S(0.64,0.88,0.84,0.80,c,1.2,0.9);
+  S(0.84,0.80,1,0.86,hi,1.2,0.9);
+  // dash detail: rivets / seams
+  S(0.40,0.92,0.60,0.92,c,1,0.4); S(0.42,0.955,0.58,0.955,c,1,0.3);
+  flushBuckets();
+}
+
+export function renderEngageBackdrop(){
+  // slow drifting starfield behind the overlay
+  const t=performance.now()/1000;
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<120;i++){
+    const a=i*2.399+t*0.02, r=(i*53%Math.min(VIEW.W,VIEW.H))*0.9;
+    const x=VIEW.W/2+Math.cos(a)*r*1.4, y=VIEW.H/2+Math.sin(a)*r;
+    ctx.globalAlpha=0.25+(i%5)*0.12; ctx.fillStyle='#9fd8ff';
+    ctx.fillRect(x,y,VIEW.DPR,VIEW.DPR);
+  }
+  ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
+}
+
+export const BOOT_LINES=[
+  'HARDLIGHT ARRAY 61% — RECALIBRATING',
+  'PHOSPHOR DECAY: NOMINAL-ish',
+  'CLAMP: READY',
+  'LIEN STATUS: ACTIVE',
+  'SENSOR REFRESH… OK',
+];
+
+export function renderBoot(dt){
+  S.bootT+=dt;
+  const p=clamp(S.bootT/2.2,0,1);
+  // calibration scribbles
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<7;i++){
+    const x1=Math.random()*VIEW.W,y1=Math.random()*VIEW.H;
+    const x2=x1+(Math.random()*2-1)*160*VIEW.DPR,y2=y1+(Math.random()*2-1)*90*VIEW.DPR;
+    bucketSeg(x1,y1,x2,y2,'#1e5f6e',1,0.25*(1-p));
+  }
+  flushBuckets();
+  const n=Math.floor(p*BOOT_LINES.length+0.001);
+  for(let i=0;i<n;i++)
+    vtext(BOOT_LINES[i],VIEW.W/2,VIEW.H*0.36+i*22*VIEW.DPR,12,'#59e6ff',0.85,'center');
+  // progress bar
+  const bw=VIEW.W*0.3;
+  bucketSeg(VIEW.W/2-bw/2,VIEW.H*0.62,VIEW.W/2+bw/2,VIEW.H*0.62,'#1e5f6e',1,0.8);
+  bucketSeg(VIEW.W/2-bw/2,VIEW.H*0.62,VIEW.W/2-bw/2+bw*p,VIEW.H*0.62,'#59e6ff',2,0.9);
+  flushBuckets();
+  if(S.bootT>=2.3){
+    S.state='play'; S.playT=0;
+    resetCombat();
+    bark(BARKS.boot);
+  }
+}

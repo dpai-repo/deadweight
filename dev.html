@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEADWEIGHT — M1 First Kill</title>
+<style>
+  :root{
+    --cyan:#59e6ff; --dim:#1e5f6e; --white:#e8f6ff; --amber:#ffb347;
+    --green:#7dffa8; --red:#ff5a5a; --bg:#000;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
+    font-family:ui-monospace,Menlo,Consolas,'Courier New',monospace;color:var(--cyan)}
+  #game{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;outline:none}
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;background:rgba(0,0,0,.82);z-index:10;text-align:center}
+  .overlay.hidden{display:none}
+  .title{font-size:44px;letter-spacing:14px;color:var(--white);
+    text-shadow:0 0 18px rgba(89,230,255,.8),0 0 4px rgba(89,230,255,.9)}
+  .subtitle{font-size:12px;letter-spacing:4px;color:var(--dim);margin-top:10px}
+  .ctrls{margin:26px 0;font-size:13px;line-height:2;color:var(--cyan);text-align:left}
+  .ctrls b{color:var(--white);display:inline-block;min-width:110px;font-weight:normal}
+  .engage{margin-top:8px;font-size:16px;letter-spacing:6px;color:var(--amber);
+    animation:pulse 1.6s ease-in-out infinite}
+  .flavor{margin-top:22px;font-size:11px;color:var(--dim);max-width:520px;line-height:1.7}
+  @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+  #help .ctrls{font-size:12px}
+  #panel{position:absolute;top:14px;right:14px;z-index:5;width:230px;padding:12px 14px;
+    background:rgba(0,8,10,.88);border:1px solid var(--dim);font-size:11px;
+    box-shadow:0 0 22px rgba(89,230,255,.12) inset}
+  #panel.hidden{display:none}
+  #panel h3{font-size:11px;letter-spacing:3px;color:var(--white);font-weight:normal;
+    border-bottom:1px solid var(--dim);padding-bottom:6px;margin-bottom:8px}
+  #panel label{display:block;margin:9px 0 2px;color:var(--cyan);letter-spacing:1px}
+  #panel label span{float:right;color:var(--white)}
+  #panel input[type=range]{width:100%;height:14px;-webkit-appearance:none;appearance:none;
+    background:transparent;cursor:ew-resize}
+  #panel input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--dim)}
+  #panel input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:10px;height:10px;margin-top:-4px;background:var(--cyan);border:none;
+    box-shadow:0 0 8px rgba(89,230,255,.9)}
+  #panel input[type=range]::-moz-range-track{height:2px;background:var(--dim)}
+  #panel input[type=range]::-moz-range-thumb{width:10px;height:10px;background:var(--cyan);
+    border:none;border-radius:0;box-shadow:0 0 8px rgba(89,230,255,.9)}
+  .row{display:flex;gap:6px;margin-top:12px}
+  .row button{flex:1;background:none;border:1px solid var(--dim);color:var(--cyan);
+    font:inherit;font-size:10px;letter-spacing:1px;padding:5px 0;cursor:pointer}
+  .row button:hover{border-color:var(--cyan);color:var(--white);
+    box-shadow:0 0 10px rgba(89,230,255,.3)}
+  #readout{margin-top:10px;padding-top:8px;border-top:1px solid var(--dim);
+    color:var(--dim);line-height:1.8;font-size:10px;letter-spacing:1px}
+  #readout b{color:var(--green);font-weight:normal}
+  .hint{margin-top:8px;color:var(--dim);font-size:10px;letter-spacing:1px}
+  .loadout{display:flex;gap:10px;margin:6px 0 4px}
+  .lo{border:1px solid var(--dim);padding:9px 14px;cursor:pointer;min-width:210px;
+      text-align:left;transition:border-color .15s,box-shadow .15s}
+  .lo b{display:block;font-size:14px;letter-spacing:3px;color:var(--white);font-weight:normal}
+  .lo span{display:block;font-size:10px;color:var(--dim);margin-top:4px;letter-spacing:.5px}
+  .lo:hover{border-color:var(--cyan)}
+  .lo.sel{border-color:var(--cyan);box-shadow:0 0 14px rgba(89,230,255,.25) inset}
+  .lo.sel b{color:var(--cyan)}
+  .lo[data-gun=ion].sel{border-color:#7ab8ff;box-shadow:0 0 14px rgba(122,184,255,.25) inset}
+  .lo[data-gun=ion].sel b{color:#7ab8ff}
+  .lotitle{font-size:10px;letter-spacing:3px;color:var(--dim);margin-top:18px}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+
+<div id="engage" class="overlay">
+  <div class="title">DEADWEIGHT</div>
+  <div class="subtitle">M1 // FIRST KILL — HARDLIGHT SENSOR DISPLAY 61%</div>
+  <div class="ctrls">
+    <div><b>MOUSE</b> steer (virtual stick — ship turns toward reticle)</div>
+    <div><b>W / S</b> throttle up / down</div>
+    <div><b>SPACE</b> cut throttle (hold to brake — knife-turn verb)</div>
+    <div><b>SHIFT</b> afterburner (drains capacitor)</div>
+    <div><b>Q / E</b> lateral thrusters (interlock above 100 u/s)</div>
+    <div><b>LMB / F</b> fire &nbsp;·&nbsp; <b>TAB</b> cycle target &nbsp;·&nbsp; <b>G</b> swap gun</div>
+    <div><b>A / D</b> roll &nbsp;·&nbsp; <b>R</b> reset &nbsp;·&nbsp; <b>M</b> mute</div>
+    <div><b>T</b> tuning panel &nbsp;·&nbsp; <b>H</b> help</div>
+  </div>
+  <div class="lotitle">// PRE-JUMP LOADOUT</div>
+  <div class="loadout">
+    <div class="lo sel" data-gun="bolts"><b>BOLTS</b><span>hull killer · 700 u/s · the repo standard</span></div>
+    <div class="lo" data-gun="ion"><b>ION</b><span>engine killer · capture tool · barely scratches hull</span></div>
+  </div>
+  <div class="engage">[ CLICK TO ENGAGE ]</div>
+  <div class="flavor">One DART is inbound. Put the green X on him and hold fire —
+    BOLTS kill the hull, ION kills the engines and leaves him drifting. Turn rate
+    peaks at corner speed; the RCS interlocks above 100 u/s because the tow insurer
+    refuses lateral thrust at speed. Desktop + mouse recommended.</div>
+</div>
+
+<div id="help" class="overlay hidden">
+  <div class="subtitle" style="margin-bottom:14px">// OPERATOR MANUAL — SALVAGED, INCOMPLETE</div>
+  <div class="ctrls">
+    <div><b>MOUSE</b> steer — reticle is a command, not a cursor. Ship chases it.</div>
+    <div><b>W / S</b> throttle setting (persistent)</div>
+    <div><b>SPACE</b> brake overlay — hold through the turn, release to rebuild speed</div>
+    <div><b>SHIFT</b> boost — fast, wide turns. The "extend" of the joust.</div>
+    <div><b>A / D</b> roll &nbsp;·&nbsp; <b>Q / E</b> lateral thrusters — slide without moving your nose</div>
+    <div><b>LMB / F</b> fire — green X is the lead pip: put it on the target</div>
+    <div><b>TAB</b> cycle target &nbsp;·&nbsp; <b>G</b> swap bolts / ion</div>
+    <div><b>T</b> live tuning: drift, corner speed, turn rate, phosphor, darts</div>
+    <div><b>R</b> reset ship &nbsp;·&nbsp; <b>M</b> mute &nbsp;·&nbsp; <b>H</b> close this</div>
+  </div>
+  <div class="flavor">BOLTS kill hull. ION kills engines — a DART with dead engines
+    drifts, helpless, marked DISABLED (the clamp arrives in M2). Ion barely dents
+    hull, so it cannot finish a kill: loadout is a real choice. Guns overheat if
+    held. RCS interlocks above 100 u/s — the tow insurer refuses lateral thrust
+    at speed; each future hull has its own excuse.</div>
+  <div class="flavor">GREEN circle-with-wings = velocity vector (prograde). When it splits
+    from your nose marker, you are drifting. Q/E slides you sideways — watch prograde
+    split; authority fades as you speed up. Amber diamonds = nav buoys — practice
+    merges on them. Hull regenerates. The rock always wins a head-on.</div>
+  <div class="engage" style="font-size:12px">[ H OR CLICK TO RESUME ]</div>
+</div>
+
+<div id="panel" class="hidden">
+  <h3>// FLIGHT LAW — LIVE TUNE</h3>
+  <label>DRIFT ASSIST <span id="v_drift"></span></label>
+  <input id="s_drift" type="range" min="0.5" max="8" step="0.1">
+  <label>CORNER SPEED <span id="v_corner"></span></label>
+  <input id="s_corner" type="range" min="20" max="80" step="1">
+  <label>TURN RATE <span id="v_turn"></span></label>
+  <input id="s_turn" type="range" min="40" max="140" step="1">
+  <label>MOUSE SENS <span id="v_sens"></span></label>
+  <input id="s_sens" type="range" min="0.4" max="2" step="0.05">
+  <label>STRAFE RCS <span id="v_strafe"></span></label>
+  <input id="s_strafe" type="range" min="0" max="60" step="1">
+  <label>PHOSPHOR <span id="v_pers"></span></label>
+  <input id="s_pers" type="range" min="0" max="0.8" step="0.05">
+  <label>DARTS <span id="v_darts"></span></label>
+  <input id="s_darts" type="range" min="0" max="3" step="1">
+  <div class="row">
+    <button id="b_solid">SOLID</button>
+    <button id="b_mute">MUTE</button>
+    <button id="b_reset">RESET</button>
+  </div>
+  <div class="row">
+    <button id="b_gun">BOLTS</button>
+    <button id="b_respawn">RESPAWN</button>
+  </div>
+  <div id="readout">
+    SPD <b id="r_spd">0</b> · TURN <b id="r_turn">0%</b> · FPS <b id="r_fps">0</b>
+  </div>
+  <div class="hint">T hides this panel. Defaults: joust preset.</div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
