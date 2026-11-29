@@ -15,7 +15,7 @@ Canvas 2D. Zero runtime dependencies. All audio is synthesised. No assets.
 
 ```bash
 npm run dev        # serve on :8000  → open dev.html (ES modules) or index.html (bundle)
-npm run test:all   # build, then run the 96-check suite against BOTH build and modules
+npm run test:all   # build, then run the 120-check suite against BOTH build and modules
 ```
 
 No install step — there are no dependencies. Node 18+ for the tooling.
@@ -25,13 +25,27 @@ No install step — there are no dependencies. Node 18+ for the tooling.
 | `dev.html` | Development entry. Loads real ES modules from `src/`. **Edit sources, reload.** |
 | `index.html` | **Built deliverable.** One self-contained file, no network fetches. |
 | `build.mjs` | Concatenates `src/*.js` → `index.html`. Run after editing sources. |
-| `smoke.mjs` | 96-check headless suite. Runs the real game with a stubbed DOM/canvas. |
+| `smoke.mjs` | 120-check headless suite. Runs the real game with a stubbed DOM/canvas. |
+| `deploy.sh` | Pull, build, test, install to a web root, with rollback. See [DEPLOY.md](DEPLOY.md). |
 
 `index.html` is generated — **do not edit it directly.** Edit `src/`, then `npm run build`.
 
 Why two entries? The in-app file viewer renders in a sandbox with **no network
 access**, so the shareable artefact must be a single file. Development still gets
 proper modules, hot reload, and per-file diffs.
+
+---
+
+## Deploying
+
+```bash
+sudo ./deploy.sh                      # → /var/www/html/deadweight/
+sudo ./deploy.sh --branch m2-clamp    # test a milestone branch
+sudo ./deploy.sh --rollback           # undo the last deploy
+```
+
+Pulls, rebuilds, tests, backs up, installs, verifies checksum. Full guide
+including web-server config and troubleshooting: **[DEPLOY.md](DEPLOY.md)**.
 
 ---
 

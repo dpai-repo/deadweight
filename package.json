@@ -10,6 +10,7 @@
     "test:modules": "MODULES=1 node smoke.mjs",
     "test:all": "node build.mjs && node smoke.mjs && MODULES=1 node smoke.mjs",
     "dev": "python3 -m http.server 8000 --bind 0.0.0.0",
+    "deploy": "bash deploy.sh",
     "split": "node tools/split.mjs"
   },
   "engines": { "node": ">=18" }
