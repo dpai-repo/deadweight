@@ -1,0 +1,325 @@
+# DEADWEIGHT — Design Plan & Build Roadmap
+
+*First-person vector space shooter · bounty-hunting scavenger sim*
+Status: brainstorm converged 2026-11-17 · M0 flight toy ✅ · M0.5 lateral RCS ✅ ·
+**M1 first kill built & tested (96/96 checks)** — DART, bolts/ion loadout, lead pip, shatter
+
+> **Pitch:** Star Wars arcade's look, Elite's cockpit, a repo agent's loop.
+> You fly a clamped-out salvage tug with a half-broken hardlight sensor display,
+> hunting bounties through asteroid pockets — and the big money is bringing
+> them in **alive**.
+
+---
+
+## 1. Design pillars
+
+1. **The joust dance.** Combat is merge → shoot → blow past → knife-turn →
+   re-merge. Throttle management *is* the skill, via corner speed.
+2. **Capture is a different fight, never a better kill.** Bringing a bounty
+   in alive costs precision, time, and handling — and pays in signature gear.
+3. **The ship is a character.** The vector world is diegetic: a salvaged
+   hardlight sensor display, 61% calibrated, glitching under damage.
+
+## 2. Tone & fiction
+
+- You are a **scrappy scavenger / repo agent**, not a licensed professional.
+  Your clamp is worth more than your hull. You are paying down a **lien on
+  your own ship** while repossessing everyone else's.
+- **No windows.** The cockpit is a sealed hull; everything you see is the
+  hardlight sensor rendering. This justifies wireframes, phosphor trails
+  (sensor refresh), color-coded threats (sensor classification), and flicker.
+- **Ship AI:** salvaged, half-broken, dry, wrong priorities.
+  *"Hull breach imminent. Salvage secured."* Reboots mid-sentence occasionally.
+- **Glitch rule: cosmetic, never informational.** Damage causes line jitter,
+  red/cyan channel splits, slice displacement, HUD dropouts that reboot —
+  but the radar never lies.
+- Boot sequence every jump-in: `HARDLIGHT ARRAY 61% — RECALIBRATING…`
+- Working title: **DEADWEIGHT** (towing captured ships + carrying debt).
+
+## 3. Flight model (implemented in M0)
+
+Arcade-leaning "Newtonian-ish": velocity chases the nose at a tunable rate.
+
+| Parameter | Default | Range | Meaning |
+|---|---|---|---|
+| Drift assist | 3.5 /s | 0.5–8 | velocity→nose alignment rate (the drift dial) |
+| Corner speed | 50% of max | 20–80% | speed of peak turn authority |
+| Turn rate | 90°/s | 40–140 | max pitch rate at corner speed |
+| Max speed | 120 u/s | — | cruise ceiling |
+| Boost speed | 220 u/s | — | afterburner, 3s capacitor, 6s recharge |
+| Brake | 150 u/s² | — | SPACE overlay; throttle setting preserved |
+| Strafe RCS | 40 u/s | 0–60 | Q/E lateral; full ≤40 u/s, fades to the hull's interlock limit |
+
+**RCS interlock (per-hull, M1).** Above its limit a hull gets *zero* lateral
+authority, and the HUD prints that hull's own excuse. The balance rule is
+delivered as ship characterisation — physics and finance, tongue firmly in cheek:
+
+| Hull | Limit | Interlock message |
+|---|---|---|
+| **Tug** (flyable) | 100 u/s | `TOW WARRANTY VOID ABOVE 100 u/s — INSURER INTERLOCK ENGAGED.` |
+| Interceptor | 140 u/s | `LATERAL VANES SHEAR AT 140 u/s — REPLACEMENT COST: ONE (1) SPONSOR.` |
+| Brick | 80 u/s | `MASS ACTUATOR SATURATION AT 80 u/s — PHYSICS HAS FILED A COMPLAINT.` |
+| Oddity | 160 u/s | `RCS GEOMETRY NON-EUCLIDEAN ABOVE 160 u/s — DO NOT OBSERVE THRUSTERS.` |
+
+A red `RCS` line on the speed tape marks the limit; the AI adds *"Interlock.
+The insurer says no."* This also makes the interlock a **hull identity dial**:
+the Brick is a knife-fighter by necessity, the Oddity jinks at cruise.
+
+**Turn authority curve** (the signature mechanic):
+- at rest: 0.55 · at corner speed: **1.0** · at max speed: 0.45 · boosting: 0.2
+- Verified: corner speed out-turns max speed ~2.2× (47° vs 21° in 0.75s).
+- Yaw = 0.8× pitch rate; roll is speed-independent (1.15× rate).
+
+**The three verbs:** BOOST (extend past the target) · CRUISE (merge) ·
+CUT+BRAKE (knife-turn). The dance: blow past, hold Space, pitch 180°,
+release, catch them drifting through their own turn.
+
+**The finesse layer (M0.5): lateral RCS.** Q/E slide you sideways without
+moving your nose — dodge bolt bursts while keeping guns on target, jink
+during the clamp channel, precision-approach a drifting capture. Diegetic:
+a repo tug has docking thrusters. Constraint that protects the joust
+identity: **authority fades with speed** (full ≤40 u/s, zero at 130 —
+nothing at boost, so extending stays a commitment). Strafe rides the drift
+dial: velocity chases *nose + lateral command*, so release decays the slide
+at the assist rate. Slider to 0 for the pure baseline A/B. Not a travel
+mode; never equal-power 6DOF.
+
+**Controls:** mouse = virtual joystick (reticle is a turn *command*, ship
+chases it, springs to center; deadzone 0.05, expo 1.5) · W/S throttle ·
+Space brake · Shift boost · A/D roll · **Q/E lateral RCS** ·
+**LMB/F fire · TAB cycle target · G swap gun** · T tune panel ·
+H help · M mute · R reset.
+
+**HUD telltales:** nose marker (white) vs **prograde marker** (green
+circle-with-wings = velocity vector). When they split, you're drifting —
+or strafing. Amber chevron lights on the active RCS side. Cyan bracket on
+the speed tape marks corner speed.
+
+## 4. Combat (M1 — implemented)
+
+- **Projectiles as glowing line segments** — dodgeable, readable. Player
+  bolts inherit ship velocity; enemy bolts run 320 u/s so you can weave them.
+- **Lead pip** (green X): quadratic intercept solved in the shooter's frame,
+  using *relative* velocity, so it stays correct while you drift or strafe.
+- **Two guns, one real choice** (pre-jump loadout, `G` to swap in flight):
+
+| Gun | Speed | Hull/hit | Engine/hit (direct) | Glancing | Role |
+|---|---|---|---|---|---|
+| **BOLTS** | 700 u/s | 14 | 3 | 1 | hull killer — ~5 hits to kill |
+| **ION** | 560 u/s | 2 | 22 | 8 | engine killer — 2 tail hits to disable |
+
+- **Subsystems are geometric.** Engines are a separate hit sphere at the
+  tail (`enginePos`), tested independently of the hull sphere. Aiming at the
+  tail is what makes ion work; spraying centre mass gives glancing damage.
+- **Heat**: sustained fire overheats (~3.7s bolts, ~5.4s ion), locks the gun
+  until it cools to 30%. Trigger discipline is a skill.
+- **DART**: 60 hull / 40 engines, 70°/s turn, orange, thin dart silhouette,
+  live thruster tick that goes dark when disabled.
+- **Enemy AI: attack runs** — `approach` (95 u/s, spawns facing you) →
+  `attack` (4-round bursts inside 540m, needs 12° alignment) → `break`
+  (118 u/s away, 2s) → `reposition` (orbit 620m) → approach. Rock avoidance
+  blended into steering. Never pure pursuit.
+- **DISABLED**: engines at zero → the dart drifts, tumbles, and stops
+  shooting. Counted separately from kills. In M1 the hulk lingers 22s as a
+  practice approach target, then is "logged for deferred recovery"; M2
+  replaces that timer with the real clamp channel.
+- **Disabled hulks don't hold a population slot** — disabling with ion
+  brings in a fresh threat rather than dead-ending the pocket.
+- Death juice: **wireframe shatter** — the mesh's own edge list becomes
+  tumbling line segments with blast velocity, fading over ~2s.
+- **Energy pips** (guns/shields/engines) still to come in M2.
+
+### M1 balance probe (aim-bot, 30s runs)
+
+| Pilot | Gun | Darts | First kill | Kills | Disables | Hull left |
+|---|---|---|---|---|---|---|
+| Sharp (90°/s, no error) | bolts | 1 | 3.3s | 5 | 0 | 100 |
+| Sloppy (35°/s, ±26 aim error) | bolts | 1 | 6.9s | 3 | 0 | 75 |
+| Sloppy | bolts | 3 | 7.8s | 2 | 0 | 61 |
+| Sloppy | **ion** | 2 | 7.9s | **0** | **4** | 48 |
+
+Reads exactly as designed: mastery is rewarded with untouched hull; ion
+trades kills for disables and leaves you under more pressure. The capture
+tool costs you — which is the point.
+
+## 5. The capture economy
+
+Three contract types on the board:
+
+| Type | Rules | Purpose |
+|---|---|---|
+| **DEAD ONLY** | drones/ferals, no pilot; pure dogfight | keeps kill-builds valid |
+| **DEAD OR ALIVE** (common) | alive pays ~2×, but costs precision + time + handling | the core decision |
+| **WANTED ALIVE** (rare HVT) | kill = scrap value only; capture = **their signature module** | loot-table moments |
+
+**Why capture is a different fight:**
+1. **Precision** — engines are a small subsystem; overkill damage bleeds
+   into hull. A missile into a wounded target halves your payday.
+2. **Clamp channel** — ~4s lock at close range, while ignored escorts
+   still shoot. Clear the pocket first, or strafe-jink around the target
+   and tank the clamp.
+3. **The tow** — a captured ship on the clamp wrecks your corner speed.
+   The jump out gets spicy if anything is still alive.
+
+**Loadout consequence (v1):** two gun choices pre-jump —
+- **Bolts:** hull damage, the kill tool.
+- **Ion:** shreds subsystems, barely scratches hull. The capture tool,
+  near-useless in dead-only fights.
+Contract → loadout → different fight. The 4-ship roster later widens this.
+
+**HVT generation:** procedural ace (callsign, unique silhouette, one
+behavior gimmick: kiter / drifter / flicker-cloak / escort commander) +
+randomized escorts bought from a **threat budget** (risk tier = points;
+darts cheap, gunships mid, ring platforms premium). Signature module
+drops with rolled quality if captured alive; generic salvage if dead.
+Random loot tables live on derelicts/crates, not on aces — aces feel
+authored, not slot-machine.
+
+## 6. Core loop
+
+1. **Contract board** — 2–3 offers: target, payout, risk tier, modifier
+   ("escorted", "flees at 30% hull", "minefield").
+2. **Pre-jump loadout** — bolts vs ion (v1); modules later.
+3. **Jump in** — dust stretches to lines; arrive in a pocket: asteroids,
+   a derelict, planet limb.
+4. **The hunt** — bounty has unique silhouette + name tag among lesser
+   hostiles; wounded targets **try to run** (chase-down through rocks).
+5. **Salvage** — glowing pickups, tractor in range.
+6. **Jump out / upgrade** — spend salvage. Hull zero = **eject: lose the
+   cargo haul, keep upgrades.** Stakes without permadeath rage.
+
+## 7. Enemy roster (color = class system)
+
+| Silhouette | Color | Role |
+|---|---|---|
+| Thin dart | orange | interceptor — fast, fragile, hunts in pairs |
+| Boxy brick | magenta | gunship — slow, heavy bolts, soaks damage |
+| Spinning ring | yellow | turret platform — area denial around the bounty |
+| Unique + name tag | white core, class trim | bounty ace, one gimmick each |
+
+Setpiece (M3+): **capital-ship contract** — fly the length of a huge
+wireframe hull popping turrets. The trench-run moment, earned by the
+free-flight engine rather than scripted.
+
+## 8. Ships & pilots (4×4 — design the seam now, build later)
+
+The diegetic sensor display means **each ship renders the world
+differently**: phosphor color, HUD frame, glitch personality. Ship
+selection is partly aesthetic selection.
+
+| Hull | Fantasy | Axis | Display personality |
+|---|---|---|---|
+| **Tug** (v1 starter) | clamp boat, weak guns, strong tow | capture | scavenged mil-surplus cyan, flickery |
+| **Interceptor** | racing hull, fast, paper hull | kill | minimal HUD, huge FOV |
+| **Brick** | gunship, tanky, slow turns | kill / capital work | chunky amber, miner-conversion |
+| **Oddity** | alien-tech salvage, **loose flight assist** | expert drift | weird geometry, strange phosphor |
+
+The **drift dial becomes a ship trait** (Oddity = the Newtonian expert
+mode), not a global toggle. Pilots: one passive trait + wireframe
+portrait (drawn in lines, flickering) + bark voice.
+**Seam:** ships as plain data objects from day one; pilot traits as
+modifier hooks; HUD theme as palette/frame config. Additive later.
+
+## 9. Aesthetic & audio
+
+- **Colored vectors:** white/cyan HUD, enemy classes in distinct colors.
+- **Occlusion:** black-filled faces + edge strokes for ships/rocks
+  (Battlezone-solid, readable in furballs); see-through for HUD/holograms.
+- **Glow:** two-pass stroke (thick low-alpha + thin bright), `lighter`
+  compositing. No shadowBlur on lines (slow); text glow only.
+- **Phosphor persistence:** fade frame instead of clearing — decaying
+  motion trails like a real vector monitor. (Scanlines are raster-CRT;
+  vector CRTs = glow + persistence + slight line wobble.)
+- **All-synth WebAudio:** detuned-oscillator engine hum pitched to
+  throttle with a scavenger misfire rattle >75%, bandpass-noise boost
+  whoosh, square-blip lasers, filtered-noise + sine-drop impacts,
+  detuned boot chime. Zero assets.
+
+## 10. Technical architecture (M0, implemented)
+
+- Single self-contained `index.html`, Canvas 2D, zero dependencies.
+- Quaternion orientation, body-frame angular velocity, exponential
+  smoothing; velocity-chase flight law; dt clamped to 1/30.
+- Manual 3D pipeline: camera-basis dot products, **near-plane line
+  clipping**, perspective projection, backface culling + painter sort
+  for solid meshes.
+- **Line bucket batching:** segments grouped by color/width/alpha,
+  one path per bucket, two strokes (glow + core). ~1500 segs/frame is easy.
+- Speed cues: rotation-only starfield (orientation) + recycled near-field
+  dust with velocity-proportional streaks (speed) + asteroids/wreck
+  (scale) + wireframe planet limb (grounding).
+- Damage glitch: self-drawImage slice displacement + ghost double-image
+  + projection jitter. Cockpit struts lag the turn (loose mounting).
+- Elite-style oval radar with vertical stems; wreck blip clamped to edge.
+- Soft sector boundary (spring + warning). Hull regen after 5s.
+- `window.__dw` debug hooks; headless smoke suite (`smoke.mjs`, **96 checks**):
+  boot flow, flight law, corner-speed advantage, boost/brake, strafe
+  authority/fade/decay, per-hull interlock limits, collisions, boundary,
+  drift dial, loadout selection, heat/overheat, swept-sphere hit math,
+  lead solver, bolt kill vs ion disable, shatter lifecycle, AI state cycle,
+  population flow, panel wiring, aim-bot winnability, 30s combat soak.
+- **M1 bugs caught by the suite** (worth remembering):
+  1. Ion precision was dead — hit point was closest approach to the hull
+     *centre*, so tail shots always read as glancing. Fixed by testing the
+     engine sphere independently.
+  2. Engine death registered a frame late (checked at next AI update) —
+     moved to the damage application itself.
+  3. Darts spawned facing away, wasting 2.6s turning around — now spawn
+     oriented on the player.
+  4. Disabled hulks held a population slot, so ion play dead-ended the
+     pocket — slot now counts active darts only.
+
+## 11. Milestones
+
+- **M0 — flight toy ✅ (built, 41/41 tests)**
+  Cockpit, dust, asteroids, wreck, buoys, planet, corner-speed law,
+  boost/brake, lateral RCS, radar, glitch damage, synth audio, live
+  tuning panel.
+  *Acceptance: flying empty space feels good; the 180° knife-turn lands.*
+- **M1 — first kill ✅ (built, 96/96 tests)**
+  DART with attack-run AI, bolts/ion pre-jump loadout, geometric engine
+  subsystem, lead pip, target box with hull/engine bars, off-screen target
+  arrow, heat/overheat, wireframe shatter, DISABLED state, per-hull RCS
+  interlock with its own excuse, DARTS 0–3 practice slider.
+  *Acceptance: the first merge feels like a dogfight, not target practice.*
+  **Awaiting pilot playtest.**
+- **M2 — the loop.** Full roster, contract board → loadout → hunt →
+  salvage → upgrade, clamp channel + tow, eject penalty, energy pips.
+- **M3 — the world.** Aces + threat budgets, WANTED ALIVE contracts,
+  signature modules, capture-alive polish, audio/juice pass,
+  (stretch) capital-ship contract.
+- **Later:** 4 ships / 4 pilots, station pockets, lien progression arc.
+
+## 12. Open questions
+
+- Mouse sensitivity default (currently ×1.0, expo 1.5) — tune by feel.
+- Clamp UX: hold-key channel vs fire-and-forget? (Leaning hold-key with
+  a progress ring — interrupts if you boost away.)
+- Tow handling penalty size — needs M2 playtest; should hurt, not cripple.
+- Difficulty: escort counts per tier, bounty flee thresholds.
+- Does the Oddity's loose assist need its own HUD drift readout? (Probably.)
+- Vertical RCS (R/F or similar) later? Lateral-only for now; vertical
+  doubles the dodge surface and may belong to a specific hull instead.
+
+## 13. Tuning log
+
+- 2026-11-17: M0 defaults set to joust preset (drift 3.5, corner 50%,
+  turn 90°/s). Corner-vs-max turn advantage measured 2.2×. Boost turn
+  authority 0.2 makes extending past a target safe but committed.
+  Brake preserves throttle setting — hold through the turn, release to
+  rebuild speed. All live-adjustable via the T panel.
+- 2026-11-17 (M0.5): pilot feedback "good baseline, easy to control" →
+  added Q/E lateral RCS as a finesse layer. Power 40 u/s (slider 0–60,
+  0 = baseline A/B), authority full ≤40 u/s fading to zero at 130.
+  Verified: nose stays fixed under strafe (f.z=1.000), prograde splits
+  (vel.x≈39), release decays via drift dial, zero authority at boost.
+  RCS hiss (2.4kHz bandpass noise), amber chevron on active side,
+  cockpit lag sway, one-time AI bark. 41/41 checks.
+- 2026-11-17 (M1): pilot approved strafe and asked for **per-hull lockout
+  with tongue-in-cheek physics/financial reasons** → hull manifest with
+  four distinct limits + messages; tug interlocks at 100 u/s (insurer).
+  Combat tuned: DART 60/40, bolts 14 hull, ion 22 engine (direct) / 8
+  (glancing), enemy bolts 7 damage, spawn 550–850m facing the player,
+  attack runs at 430m, 4-round bursts. Respawn 3.5s, hulk recovery 22s.
+  Default DARTS=1 for the first kill; slider to 3 for furball readability
+  testing. 96/96 checks.
