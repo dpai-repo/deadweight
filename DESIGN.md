@@ -235,9 +235,34 @@ modifier hooks; HUD theme as palette/frame config. Additive later.
   whoosh, square-blip lasers, filtered-noise + sine-drop impacts,
   detuned boot chime. Zero assets.
 
-## 10. Technical architecture (M0, implemented)
+## 10. Technical architecture
 
-- Single self-contained `index.html`, Canvas 2D, zero dependencies.
+### Source layout (modularised after M1)
+
+The M1 monolith (~67KB, 1,500 lines) was split into **11 ES modules** so a
+change costs one small file read instead of the whole game. See `README.md`
+for the full workflow.
+
+```
+math → config → state → world → audio → barks → combat → render → hud → ui → main
+```
+
+- `src/*.js` — sources. Acyclic graph; `main.js` owns all DOM/event wiring so
+  `ui` never imports `main` (avoids ES-module TDZ traps).
+- Shared mutable scalars live in exported containers — `S` (sim), `VIEW`
+  (camera), `C` (combat), `I` (input) — because ES imports are read-only
+  bindings. Objects (`ship`, `params`, `enemies`, …) export directly.
+- `dev.html` loads real modules for development.
+- `build.mjs` re-inlines everything into a single **`index.html`**, because
+  the in-app file viewer is sandboxed with no network access. `index.html`
+  is generated — never hand-edit it.
+- `smoke.mjs` runs **both** paths: the bundle (what ships) and the real
+  module graph (`MODULES=1`, catches bad imports/cycles). RNG is seeded, so
+  the suite is deterministic; verified across 4 seeds.
+
+### Rendering / simulation
+
+- Canvas 2D, zero runtime dependencies.
 - Quaternion orientation, body-frame angular velocity, exponential
   smoothing; velocity-chase flight law; dt clamped to 1/30.
 - Manual 3D pipeline: camera-basis dot products, **near-plane line
