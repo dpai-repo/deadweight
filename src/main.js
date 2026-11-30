@@ -1,15 +1,24 @@
 /* Bootstrap: engage, reset, flight update, main loop, debug hooks. */
 
 import { Q, V, clamp, lerp, qint, qrot, rand, vadd, vdot, vlen, vnorm, vscale, vsub } from './math.js';
-import { ACCEL, BARKS, BOOSTSPD, BOOST_ACCEL, BRAKE, DECEL, HULLS, MAXSPD, WEAPONS } from './config.js';
+import { ACCEL, BARKS, BOOSTSPD, BOOST_ACCEL, BRAKE, DECEL, HULLS, MAXSPD, UI, WEAPONS } from './config.js';
 import { S, basis, cornerSpeed, params, rcsLimit, rcsLocked, ship, strafeAuthority, turnFactor } from './state.js';
 import { BOUNDARY, DUST_H, buoys, dust, planet, rocks, stars, wreck } from './world.js';
-import { audioFrame, initAudio, thud, timers, toggleMute } from './audio.js';
+import { audioFrame, initAudio, setTimeoutSafe, thud, timers, toggleMute } from './audio.js';
 import { bark, barkState } from './barks.js';
 import { C, currentTarget, cycleTarget, debris, enemies, enginePos, killDart, leadTime, resetCombat, segSphere, shots, spawnDart, steerToward, updateCombat } from './combat.js';
-import { NEAR, VIEW, bucketSeg, canvas, ctx, drawSolid, drawWire, flushBuckets, proj, renderBoot, renderCockpit, renderCombat, renderEngageBackdrop, seg3, toCam, vtext } from './render.js';
+import { NEAR, VIEW, bucketSeg, buckets, canvas, ctx, drawSolid, drawWire, flushBuckets, proj, renderBoot, renderCockpit, renderCombat, renderEngageBackdrop, renderLienStamp, seg3, setBootHandler, toCam, vtext } from './render.js';
 import { renderHUD } from './hud.js';
 import { I, keys, swapGun, toggleHelp, togglePanel } from './ui.js';
+import { CLAMP, CLAMP_RANGE, CLAMP_SPEED, CLAMP_TIME, TOW_DIST, clampInfo, clampTime, releaseTow, resetClamp, towPenalty, towing, updateClamp } from './clamp.js';
+import { POWER, PIP_MAX, PIP_TOTAL, SYSTEMS, addPip, balancePips, powerMods, resetPower } from './power.js';
+import { WALLET, UPGRADES, owned, upgradeCost, canBuy, buyUpgrade, earn, bankHaul, ejectPenalty, upgradeMods, hullMax, resetEconomy, resetRun } from './economy.js';
+import { BOARD, CONTRACT_TYPES, RUN, makeContract, generateBoard, acceptContract, contractType, captureAllowed, inFlight, resolveBounty, creditSalvage, extract, failRun, returnToBoard, resetContracts } from './contracts.js';
+import { CLASSES, spawnContract, spawnEnemy } from './combat.js';
+import { setBoardActions, bindBoard, boardVisible, hideBoard, launchSelected, moveSelection, selectOffer, selectedContract, acceptSelected, showBoard, syncBoard } from './board.js';
+import { HITS, noteHit, renderHits, resetHits, updateHits, DAMAGE_KINDS, HIT_LIFE, MERGE_DEG } from './damage.js';
+import { LIEN, LIEN_TIERS, SAVE, careerSummary, loadCareer, persist, saveAvailable, saveCareer, serialize, applySave, wipeCareer, SAVE_KEY } from './save.js';
+import { contactRows } from './hud.js';
 
 ;
 
@@ -25,6 +34,21 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyF'&&S.state==='play')C.firing=true;
   if(e.code==='Tab'&&S.state==='play')cycleTarget();
   if(e.code==='KeyG'&&S.state==='play')swapGun();
+  if(e.code==='KeyX'&&S.state==='play')releaseTow();
+  if(S.state==='play'){
+    if(e.code==='Digit1')addPip('guns');
+    if(e.code==='Digit2')addPip('shields');
+    if(e.code==='Digit3')addPip('engines');
+    if(e.code==='Digit0')balancePips();
+    if(e.code==='KeyJ')tryExtract();
+    if(e.code==='KeyB'&&RUN.phase!=='inflight')openBoard();
+  }
+  if(boardVisible()){
+    if(e.code==='ArrowDown'||e.code==='KeyS')moveSelection(1);
+    if(e.code==='ArrowUp'||e.code==='KeyW')moveSelection(-1);
+    if(e.code==='Enter')launchSelected();
+    if(e.code==='Escape'&&RUN.phase==='inflight')hideBoard();
+  }
   if(S.state==='boot')S.bootT=Math.max(S.bootT,2.3);
 });
 
@@ -45,6 +69,31 @@ window.addEventListener('blur',()=>{C.firing=false;for(const k in keys)keys[k]=f
 
 document.getElementById('engage').addEventListener('click',engage);
 
+/* Load the career before the board renders, so bank/upgrades are correct on
+   the first frame. Fail-soft: a blocked or corrupt save starts a fresh
+   career rather than throwing. */
+saveAvailable();
+loadCareer();
+if(SAVE.lastLoad==='loaded')
+  bark('Career restored. '+WALLET.salvage+' cr banked. The lien remembers.','restore',0);
+else if(SAVE.lastLoad==='corrupt')
+  bark('Career record unreadable. Starting a fresh ledger. Regrettable.','badsave',0);
+else if(SAVE.lastLoad==='blocked')
+  bark('Storage unavailable. This career will not survive the session.','nosave',0);
+/* Meridian speaks on boot when the account is not current. Relentlessly
+   professional: the division owns the file, the tone never changes. */
+if(LIEN.tier>0){
+  const t=LIEN_TIERS[LIEN.tier];
+  setTimeoutSafe(()=>bark(t.division+': '+t.voice,'meridian',0),2600);
+}
+
+setBootHandler(()=>{ openBoard(); });
+setBoardActions({
+  launch:(c)=>jumpIn(c),
+  continueRun:()=>{ extract(); returnToBoard(); syncBoard(); },
+});
+bindBoard();
+
 document.getElementById('help').addEventListener('click',()=>toggleHelp(false));
 
 export function engage(){
@@ -53,10 +102,72 @@ export function engage(){
   S.state='boot'; S.bootT=0; initAudio(); canvas.focus();
 }
 
+/* ---- M2 run lifecycle ---- */
+
+export function openBoard(){
+  if(RUN.phase==='inflight')return;      // no board mid-fight
+  /* Keep the resolved/extracted/ejected phase so the result banner survives;
+     accepting a new contract is what actually clears the run. */
+  if(!BOARD.offers.length)generateBoard();
+  showBoard();
+}
+
+/* Jump in: build the authored pocket, reset the hold, keep bank + upgrades. */
+export function jumpIn(c){
+  const contract=c||RUN.active;
+  if(!contract)return;
+  resetRun();
+  ship.pos=V(0,0,-420); ship.q=Q(); ship.vel=V(); ship.w=V();
+  ship.throttle=0.5; ship.speed=0; ship.cap=1; ship.hull=hullMax(); ship.strafe=0;
+  resetClamp();
+  spawnContract(contract);
+  S.state='play'; S.playT=2; S.glitchT=0.5;
+  hideBoard(); canvas.focus();
+  bark('Jump complete. '+contract.callsign+' is on scope. '+contract.type.hint,'jump',0);
+}
+
+/* Extraction is only allowed once the bounty is resolved, and only near a
+   nav buoy — you have to actually fly the tow home. */
+export const EXTRACT_RANGE=260;
+
+export function nearestBuoy(){
+  let best=null,bd=1e9;
+  for(const b of buoys){const d=vlen(vsub(b.pos,ship.pos));if(d<bd){bd=d;best=b;}}
+  return {buoy:best,dist:bd};
+}
+
+export function canExtract(){
+  return RUN.phase==='resolved'&&nearestBuoy().dist<EXTRACT_RANGE;
+}
+
+export function tryExtract(){
+  if(RUN.phase!=='resolved')return false;
+  if(!canExtract()){
+    bark(BARKS.extractPrompt,'extractHint',8);
+    return false;
+  }
+  extract();
+  S.state='play';
+  openBoard();
+  return true;
+}
+
+/* Hull zero: eject. Lose the haul, keep upgrades and banked salvage. */
+export function doEject(){
+  failRun();
+  releaseTow();
+  ship.hull=hullMax()*0.55; ship.vel=V(); ship.speed=0; ship.cap=1;
+  ship.pos=V(0,0,-420); ship.q=Q();
+  S.glitchT=1.4; S.shake=18;
+  resetClamp();
+  enemies.length=0; shots.length=0;
+  openBoard();
+}
+
 export function resetShip(){
   ship.pos=V(0,0,-420); ship.q=Q(); ship.vel=V(); ship.w=V();
-  ship.throttle=0.5; ship.speed=0; ship.cap=1; ship.hull=100; ship.strafe=0;
-  resetCombat();
+  ship.throttle=0.5; ship.speed=0; ship.cap=1; ship.hull=hullMax(); ship.strafe=0;
+  resetCombat(); resetClamp();
   bark('Reset. The lien survives everything.');
 }
 
@@ -84,19 +195,23 @@ export function update(dt){
   if(keys.KeyW)ship.throttle=clamp(ship.throttle+dt*0.7,0,1);
   if(keys.KeyS)ship.throttle=clamp(ship.throttle-dt*0.7,0,1);
   const wantBoost=!!keys.ShiftLeft||!!keys.ShiftRight;
-  if(ship.boosting&&(!wantBoost||ship.cap<=0))ship.boosting=false;
-  if(!ship.boosting&&wantBoost&&ship.cap>0.08){ship.boosting=true;bark(BARKS.boost,'boost',14);}
-  if(ship.boosting)ship.cap=clamp(ship.cap-dt/3,0,1);
-  else ship.cap=clamp(ship.cap+dt/6,0,1);
+  const pm=powerMods(), um=upgradeMods();
+  const capMax=um.boostCap;
+  if(ship.boosting&&(!wantBoost||ship.cap<=0||!towPenalty().boost))ship.boosting=false;
+  if(!ship.boosting&&wantBoost&&ship.cap>0.08&&towPenalty().boost){ship.boosting=true;bark(BARKS.boost,'boost',14);}
+  else if(wantBoost&&!towPenalty().boost)bark(BARKS.towHint,'towHint',12);
+  if(ship.boosting)ship.cap=clamp(ship.cap-dt/3,0,capMax);
+  else ship.cap=clamp(ship.cap+dt/6,0,capMax);
   const braking=!!keys.Space;
-  let target=ship.boosting?BOOSTSPD:ship.throttle*MAXSPD;
+  const tow=towPenalty();
+  let target=(ship.boosting?BOOSTSPD:ship.throttle*MAXSPD)*tow.speed*pm.speed;
   if(braking)target=0;
   const rate=target>ship.speed?(ship.boosting?BOOST_ACCEL:ACCEL):(braking?BRAKE:DECEL);
   ship.speed+=clamp(target-ship.speed,-rate*dt,rate*dt);
 
   /* angular command: stick * max rate * corner-speed authority */
   const tf=turnFactor(ship.speed);
-  const maxR=params.turnRate*Math.PI/180;
+  const maxR=params.turnRate*Math.PI/180*tow.turn*pm.turn;
   const cmd=V(ship.stick.y*maxR*tf, ship.stick.x*maxR*0.8*tf,
               ((keys.KeyA?1:0)-(keys.KeyD?1:0))*maxR*1.15);
   const resp=1-Math.exp(-10*dt);
@@ -137,7 +252,8 @@ export function update(dt){
         ship.vel=vsub(ship.vel,vscale(n,vn*1.35));
         const impact=-vn;
         if(impact>6){
-          ship.hull=clamp(ship.hull-Math.max(4,impact*0.55),0,100);
+          noteHit(center,'crash',Math.min(2.5,impact/18));
+          ship.hull=clamp(ship.hull-Math.max(4,impact*0.55)*pm.resist,0,hullMax());
           ship.lastHit=S.simT; S.glitchT=Math.max(S.glitchT,0.22); S.shake=Math.min(S.shake+impact*0.12,14);
           thud(); hitSomething=true;
         }
@@ -148,16 +264,22 @@ export function update(dt){
   for(const c of wreck.colliders)collide(vadd(wreck.pos,c.off),c.r);
   if(hitSomething)bark(BARKS.hit[Math.floor(Math.random()*BARKS.hit.length)],'hit',5);
   if(ship.hull<=0){
-    ship.hull=55; S.glitchT=1.1; S.shake=16;
+    /* Under a contract, hull zero is a real eject: the hold is lost.
+       In practice mode it stays the forgiving M1 reboot. */
+    if(RUN.active&&(RUN.phase==='inflight'||RUN.phase==='resolved')){
+      doEject();
+      return;
+    }
+    ship.hull=hullMax()*0.55; S.glitchT=1.1; S.shake=16;
     bark(BARKS.reboot);
   }
-  if(ship.hull<30)bark(BARKS.hull,'hull',20);
+  if(ship.hull<hullMax()*0.3)bark(BARKS.hull,'hull',20);
   if(vlen(vsub(ship.pos,wreck.pos))<220)bark(BARKS.wreck,'wreck',45);
   if(S.simT>barkState.idleAt){
     barkState.idleAt=S.simT+rand(26,44);
     if(barkState.t>6)bark(BARKS.idle[Math.floor(Math.random()*BARKS.idle.length)]);
   }
-  if(S.simT-ship.lastHit>5)ship.hull=clamp(ship.hull+2*dt,0,100);
+  if(S.simT-ship.lastHit>5)ship.hull=clamp(ship.hull+2*dt*pm.regen,0,hullMax());
 
   /* rock tumble */
   for(const rk of rocks)qint(rk.q,rk.spin,dt);
@@ -172,6 +294,10 @@ export function update(dt){
   }
 
   updateCombat(dt);
+  updateClamp(dt,!!keys.KeyC);
+  updateHits(dt);
+  if(RUN.phase==='resolved')bark(BARKS.extractPrompt,'extractPrompt',18);
+  if(WALLET.haul>0&&ship.hull<hullMax()*0.35)bark(BARKS.needExtract,'needExtract',22);
 
   S.glitchT=Math.max(0,S.glitchT-dt);
   S.shake*=Math.exp(-6*dt);
@@ -187,6 +313,7 @@ export function render(dt){
 
   if(S.state==='engage'){renderEngageBackdrop();return;}
   if(S.state==='boot'){renderBoot(dt);return;}
+  if(S.state==='board'){renderEngageBackdrop();return;}
 
   VIEW.camB=basis();
   VIEW.camPos=ship.pos;
@@ -278,7 +405,7 @@ export function render(dt){
 
   renderCombat();
   renderCockpit();
-  renderHUD();
+  if(S.state!=='board')renderHUD();
 
   /* vignette */
   ctx.globalCompositeOperation='source-over';
@@ -328,6 +455,17 @@ window.__dw={
   enemies,shots,debris,HULLS,WEAPONS,
   spawnDart,killDart,resetCombat,cycleTarget,swapGun,leadTime,segSphere,enginePos,
   rcsLimit,rcsLocked,steerToward,qrot,
+  CLAMP,CLAMP_RANGE,CLAMP_SPEED,CLAMP_TIME,TOW_DIST,clampInfo,clampTime,releaseTow,resetClamp,towPenalty,towing,updateClamp,
+  POWER,PIP_MAX,PIP_TOTAL,SYSTEMS,addPip,balancePips,resetPower,powerMods,
+  WALLET,UPGRADES,owned,upgradeCost,canBuy,buyUpgrade,earn,bankHaul,ejectPenalty,upgradeMods,hullMax,resetEconomy,resetRun,
+  BOARD,RUN,CONTRACT_TYPES,makeContract,generateBoard,acceptContract,contractType,captureAllowed,inFlight,
+  resolveBounty,creditSalvage,extract,failRun,returnToBoard,resetContracts,
+  CLASSES,spawnEnemy,spawnContract,C,
+  jumpIn,openBoard,tryExtract,canExtract,doEject,nearestBuoy,EXTRACT_RANGE,
+  showBoard,hideBoard,boardVisible,selectOffer,moveSelection,selectedContract,acceptSelected,launchSelected,syncBoard,
+  HITS,noteHit,updateHits,resetHits,renderHits,DAMAGE_KINDS,HIT_LIFE,MERGE_DEG,
+  LIEN,LIEN_TIERS,SAVE,SAVE_KEY,saveCareer,loadCareer,serialize,applySave,wipeCareer,careerSummary,saveAvailable,persist,
+  contactRows,UI,VIEW,renderHUD,I,buckets,renderLienStamp,
   get state(){return S.state;},
   get kills(){return C.kills;},
   get disabledCount(){return C.disabledCount;},

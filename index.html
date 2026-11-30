@@ -3,12 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DEADWEIGHT — M1 First Kill</title>
+<title>DEADWEIGHT — M2 Contracts</title>
 <style>
   :root{
     --cyan:#59e6ff; --dim:#1e5f6e; --white:#e8f6ff; --amber:#ffb347;
-    --green:#7dffa8; --red:#ff5a5a; --bg:#000;
+    --green:#7dffa8; --red:#ff5a5a; --bg:#050709;
+    /* phosphor contrast hierarchy — see src/config.js UI */
+    --primary:#e6f4f8; --secondary:#94aab5; --muted:#6b8290;
+    --hint:#6e8694; --sublabel:#8ba3b0;
+    --structure:#1e3a4a; --track:#385060;
+    --threat:#ff4d4d; --impact:#ff9e2c; --ion:#38bdf8;
+    --ui-scale:1;
   }
+  /* One scale factor for the whole UI. render.js sets --ui-scale on resize;
+     every rem below therefore tracks the canvas HUD exactly. */
+  html{font-size:calc(16px * var(--ui-scale))}
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
     font-family:ui-monospace,Menlo,Consolas,'Courier New',monospace;color:var(--cyan)}
@@ -16,53 +25,113 @@
   .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     flex-direction:column;background:rgba(0,0,0,.82);z-index:10;text-align:center}
   .overlay.hidden{display:none}
-  .title{font-size:44px;letter-spacing:14px;color:var(--white);
-    text-shadow:0 0 18px rgba(89,230,255,.8),0 0 4px rgba(89,230,255,.9)}
-  .subtitle{font-size:12px;letter-spacing:4px;color:var(--dim);margin-top:10px}
-  .ctrls{margin:26px 0;font-size:13px;line-height:2;color:var(--cyan);text-align:left}
-  .ctrls b{color:var(--white);display:inline-block;min-width:110px;font-weight:normal}
-  .engage{margin-top:8px;font-size:16px;letter-spacing:6px;color:var(--amber);
+  .title{font-size:2.75rem;letter-spacing:0.875rem;color:var(--white);
+    text-shadow:0 0 1.125rem rgba(89,230,255,.8),0 0 0.25rem rgba(89,230,255,.9)}
+  .subtitle{font-size:0.75rem;letter-spacing:0.25rem;color:var(--secondary);margin-top:0.625rem}
+  .ctrls{margin:1.625rem 0;font-size:0.8125rem;line-height:2;color:var(--cyan);text-align:left}
+  .ctrls b{color:var(--white);display:inline-block;min-width:6.875rem;font-weight:normal}
+  .engage{margin-top:0.5rem;font-size:1rem;letter-spacing:0.375rem;color:var(--amber);
     animation:pulse 1.6s ease-in-out infinite}
-  .flavor{margin-top:22px;font-size:11px;color:var(--dim);max-width:520px;line-height:1.7}
+  .flavor{margin-top:1.375rem;font-size:0.6875rem;color:var(--muted);max-width:32.5rem;line-height:1.7}
   @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
-  #help .ctrls{font-size:12px}
-  #panel{position:absolute;top:14px;right:14px;z-index:5;width:230px;padding:12px 14px;
-    background:rgba(0,8,10,.88);border:1px solid var(--dim);font-size:11px;
-    box-shadow:0 0 22px rgba(89,230,255,.12) inset}
+  #help .ctrls{font-size:0.75rem}
+  #panel{position:absolute;top:0.875rem;right:0.875rem;z-index:5;width:14.375rem;padding:0.75rem 0.875rem;
+    background:rgba(0,8,10,.88);border:1px solid var(--dim);font-size:0.6875rem;
+    box-shadow:0 0 1.375rem rgba(89,230,255,.12) inset}
   #panel.hidden{display:none}
-  #panel h3{font-size:11px;letter-spacing:3px;color:var(--white);font-weight:normal;
-    border-bottom:1px solid var(--dim);padding-bottom:6px;margin-bottom:8px}
-  #panel label{display:block;margin:9px 0 2px;color:var(--cyan);letter-spacing:1px}
+  #panel h3{font-size:0.6875rem;letter-spacing:0.1875rem;color:var(--white);font-weight:normal;
+    border-bottom:1px solid var(--dim);padding-bottom:0.375rem;margin-bottom:0.5rem}
+  #panel label{display:block;margin:0.5625rem 0 0.125rem;color:var(--cyan);letter-spacing:1px}
   #panel label span{float:right;color:var(--white)}
-  #panel input[type=range]{width:100%;height:14px;-webkit-appearance:none;appearance:none;
+  #panel input[type=range]{width:100%;height:0.875rem;-webkit-appearance:none;appearance:none;
     background:transparent;cursor:ew-resize}
-  #panel input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--dim)}
+  #panel input[type=range]::-webkit-slider-runnable-track{height:0.125rem;background:var(--dim)}
   #panel input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
-    width:10px;height:10px;margin-top:-4px;background:var(--cyan);border:none;
-    box-shadow:0 0 8px rgba(89,230,255,.9)}
-  #panel input[type=range]::-moz-range-track{height:2px;background:var(--dim)}
-  #panel input[type=range]::-moz-range-thumb{width:10px;height:10px;background:var(--cyan);
-    border:none;border-radius:0;box-shadow:0 0 8px rgba(89,230,255,.9)}
-  .row{display:flex;gap:6px;margin-top:12px}
+    width:0.625rem;height:0.625rem;margin-top:-0.25rem;background:var(--cyan);border:none;
+    box-shadow:0 0 0.5rem rgba(89,230,255,.9)}
+  #panel input[type=range]::-moz-range-track{height:0.125rem;background:var(--dim)}
+  #panel input[type=range]::-moz-range-thumb{width:0.625rem;height:0.625rem;background:var(--cyan);
+    border:none;border-radius:0;box-shadow:0 0 0.5rem rgba(89,230,255,.9)}
+  .row{display:flex;gap:0.375rem;margin-top:0.75rem}
   .row button{flex:1;background:none;border:1px solid var(--dim);color:var(--cyan);
-    font:inherit;font-size:10px;letter-spacing:1px;padding:5px 0;cursor:pointer}
+    font:inherit;font-size:0.625rem;letter-spacing:1px;padding:0.3125rem 0;cursor:pointer}
   .row button:hover{border-color:var(--cyan);color:var(--white);
-    box-shadow:0 0 10px rgba(89,230,255,.3)}
-  #readout{margin-top:10px;padding-top:8px;border-top:1px solid var(--dim);
-    color:var(--dim);line-height:1.8;font-size:10px;letter-spacing:1px}
+    box-shadow:0 0 0.625rem rgba(89,230,255,.3)}
+  #readout{margin-top:0.625rem;padding-top:0.5rem;border-top:1px solid var(--structure);
+    color:var(--secondary);line-height:1.8;font-size:0.625rem;letter-spacing:1px}
   #readout b{color:var(--green);font-weight:normal}
-  .hint{margin-top:8px;color:var(--dim);font-size:10px;letter-spacing:1px}
-  .loadout{display:flex;gap:10px;margin:6px 0 4px}
-  .lo{border:1px solid var(--dim);padding:9px 14px;cursor:pointer;min-width:210px;
+  .hint{margin-top:0.5rem;color:var(--hint);font-size:0.625rem;letter-spacing:1px}
+  .loadout{display:flex;gap:0.625rem;margin:0.375rem 0 0.25rem}
+  .lo{border:1px solid var(--dim);padding:0.5625rem 0.875rem;cursor:pointer;min-width:13.125rem;
       text-align:left;transition:border-color .15s,box-shadow .15s}
-  .lo b{display:block;font-size:14px;letter-spacing:3px;color:var(--white);font-weight:normal}
-  .lo span{display:block;font-size:10px;color:var(--dim);margin-top:4px;letter-spacing:.5px}
+  .lo b{display:block;font-size:0.875rem;letter-spacing:0.1875rem;color:var(--white);font-weight:normal}
+  .lo span{display:block;font-size:0.625rem;color:var(--muted);margin-top:0.25rem;letter-spacing:.0.3125rem}
   .lo:hover{border-color:var(--cyan)}
-  .lo.sel{border-color:var(--cyan);box-shadow:0 0 14px rgba(89,230,255,.25) inset}
+  .lo.sel{border-color:var(--cyan);box-shadow:0 0 0.875rem rgba(89,230,255,.25) inset}
   .lo.sel b{color:var(--cyan)}
-  .lo[data-gun=ion].sel{border-color:#7ab8ff;box-shadow:0 0 14px rgba(122,184,255,.25) inset}
+  .lo[data-gun=ion].sel{border-color:#7ab8ff;box-shadow:0 0 0.875rem rgba(122,184,255,.25) inset}
   .lo[data-gun=ion].sel b{color:#7ab8ff}
-  .lotitle{font-size:10px;letter-spacing:3px;color:var(--dim);margin-top:18px}
+  .lotitle{font-size:0.625rem;letter-spacing:0.1875rem;color:var(--secondary);margin-top:1.125rem}
+
+  /* ---- M2 contract board ---- */
+  #board{align-items:stretch;justify-content:flex-start;padding:1.375rem 1.875rem;overflow:auto}
+  .bhead{display:flex;align-items:baseline;gap:1.125rem;border-bottom:1px solid var(--dim);
+         padding-bottom:0.625rem;margin-bottom:0.875rem}
+  .btitle{font-size:1.375rem;letter-spacing:0.5rem;color:var(--white)}
+  .bsub{font-size:0.625rem;letter-spacing:0.125rem;color:var(--secondary)}
+  .bwallet{margin-left:auto;text-align:right;font-size:0.6875rem;letter-spacing:1px}
+  .bwallet b{font-size:1rem;color:var(--green);font-weight:normal}
+  .bcols{display:flex;gap:1.375rem;align-items:flex-start;flex:1;min-height:0}
+  .bleft{flex:1.55;min-width:0}
+  .bright{flex:1;min-width:15.625rem}
+  .bsect{font-size:0.6875rem;letter-spacing:0.1875rem;color:var(--secondary);margin:0 0 0.5625rem}
+  #b_offers{display:flex;flex-direction:column;gap:0.5625rem}
+  .offer{border:1px solid var(--dim);padding:0.625rem 0.8125rem;cursor:pointer;text-align:left;
+         transition:border-color .15s,box-shadow .15s}
+  .offer:hover{border-color:var(--cyan)}
+  .offer.sel{border-color:var(--cyan);box-shadow:0 0 0.875rem rgba(89,230,255,.18) inset}
+  .oh{display:flex;gap:0.75rem;align-items:baseline;font-size:0.625rem;letter-spacing:0.125rem}
+  .cid{color:var(--muted)}
+  .ctype{font-weight:bold}
+  .tier{margin-left:auto;color:var(--amber);letter-spacing:0.125rem}
+  .cname{font-size:1.1875rem;letter-spacing:0.3125rem;color:var(--white);margin:0.3125rem 0 0.125rem}
+  .cpocket{font-size:0.6875rem;color:var(--secondary);letter-spacing:0.0625rem}
+  .crule{font-size:0.75rem;color:var(--cyan);margin:0.4375rem 0 0.375rem;opacity:.95}
+  .pays{display:flex;gap:1.375rem;margin:0.375rem 0}
+  .pay{font-size:0.625rem;letter-spacing:0.0625rem;color:var(--secondary)}
+  .pay b{display:block;font-size:0.9375rem;font-weight:normal;margin-top:0.125rem}
+  .cmeta{font-size:0.625rem;color:var(--muted);letter-spacing:0.0625rem;margin-top:0.3125rem}
+  .chint{font-size:0.6875rem;color:var(--amber);opacity:.95;margin-top:0.3125rem}
+  .grn{color:var(--green)}.amb{color:var(--amber)}.red{color:var(--threat)}.dim{color:var(--muted)}
+  #b_upgrades{display:flex;flex-direction:column;gap:0.375rem}
+  .upg{border:1px solid var(--structure);padding:0.4375rem 0.6875rem;cursor:pointer;opacity:.72;
+       display:flex;flex-wrap:wrap;align-items:baseline;gap:0.5rem}
+  .upg.afford{opacity:1}
+  .upg.afford:hover{border-color:var(--green)}
+  .upg.maxed{opacity:.75;border-color:var(--green);cursor:default}
+  .uh{display:flex;gap:0.625rem;font-size:0.6875rem;letter-spacing:0.125rem;color:var(--white);flex:1}
+  .pips{color:var(--green);letter-spacing:0.125rem}
+  .ud{font-size:0.625rem;color:var(--muted);width:100%}
+  .ub{font-size:0.6875rem;color:var(--amber)}
+  .upg.maxed .ub{color:var(--green)}
+  .bfoot{display:flex;gap:0.75rem;align-items:center;margin-top:0.875rem;
+         border-top:1px solid var(--dim);padding-top:0.75rem}
+  .bbtn{border:1px solid var(--cyan);color:var(--cyan);padding:0.5625rem 1.25rem;cursor:pointer;
+        font-size:0.75rem;letter-spacing:0.1875rem;background:none;font-family:inherit}
+  .bbtn:hover{background:rgba(89,230,255,.12)}
+  .bbtn.sec{border-color:var(--track);color:var(--secondary)}
+  .bbtn.sec:hover{border-color:var(--amber);color:var(--amber);background:none}
+  #b_loadhint{font-size:0.625rem;letter-spacing:1px;flex:1}
+  #b_result{font-size:0.8125rem;letter-spacing:0.125rem;margin-bottom:0.625rem}
+  #b_result.hidden{display:none}
+  .bstats{font-size:0.625rem;color:var(--muted);letter-spacing:0.0625rem;margin-top:0.5rem}
+  /* lien holder — corporate cheer, deliberately tidy next to the salvage HUD */
+  #b_lien{border:1px solid var(--structure);padding:0.5rem 0.6875rem;
+          display:flex;flex-direction:column;gap:0.1875rem;background:rgba(56,189,248,.05)}
+  .lholder{font-size:0.8125rem;letter-spacing:0.1875rem;color:var(--primary)}
+  .ltag{font-size:0.625rem;color:var(--ion);font-style:italic;letter-spacing:0.0625rem}
+  .lbal{font-size:0.6875rem;color:var(--secondary);margin-top:0.25rem}
+  .ldiv{font-size:0.625rem;color:var(--muted);letter-spacing:0.09375rem;margin-top:0.125rem}
 </style>
 </head>
 <body>
@@ -70,7 +139,7 @@
 
 <div id="engage" class="overlay">
   <div class="title">DEADWEIGHT</div>
-  <div class="subtitle">M1 // FIRST KILL — HARDLIGHT SENSOR DISPLAY 61%</div>
+  <div class="subtitle">M2 // CONTRACTS — HARDLIGHT SENSOR DISPLAY 61%</div>
   <div class="ctrls">
     <div><b>MOUSE</b> steer (virtual stick — ship turns toward reticle)</div>
     <div><b>W / S</b> throttle up / down</div>
@@ -78,8 +147,9 @@
     <div><b>SHIFT</b> afterburner (drains capacitor)</div>
     <div><b>Q / E</b> lateral thrusters (interlock above 100 u/s)</div>
     <div><b>LMB / F</b> fire &nbsp;·&nbsp; <b>TAB</b> cycle target &nbsp;·&nbsp; <b>G</b> swap gun</div>
-    <div><b>A / D</b> roll &nbsp;·&nbsp; <b>R</b> reset &nbsp;·&nbsp; <b>M</b> mute</div>
-    <div><b>T</b> tuning panel &nbsp;·&nbsp; <b>H</b> help</div>
+    <div><b>C</b> hold to clamp a disabled hulk &nbsp;·&nbsp; <b>X</b> release tow</div>
+    <div><b>J</b> extract at a nav buoy — banks your haul</div>
+    <div><b>A / D</b> roll &nbsp;·&nbsp; <b>H</b> full manual (power, tuning, reset)</div>
   </div>
   <div class="lotitle">// PRE-JUMP LOADOUT</div>
   <div class="loadout">
@@ -87,10 +157,47 @@
     <div class="lo" data-gun="ion"><b>ION</b><span>engine killer · capture tool · barely scratches hull</span></div>
   </div>
   <div class="engage">[ CLICK TO ENGAGE ]</div>
-  <div class="flavor">One DART is inbound. Put the green X on him and hold fire —
-    BOLTS kill the hull, ION kills the engines and leaves him drifting. Turn rate
-    peaks at corner speed; the RCS interlocks above 100 u/s because the tow insurer
-    refuses lateral thrust at speed. Desktop + mouse recommended.</div>
+  <div class="flavor">Pick a contract, pick a gun, jump in. BOLTS kill the hull; ION kills the
+    engines and leaves him drifting for the clamp. Alive pays more — but the tow
+    wrecks your handling, and nothing is banked until you extract at a nav buoy.
+    Hull zero means eject: the hold is lost, upgrades are not. Turn rate peaks at
+    corner speed; RCS interlocks above 100 u/s because the tow insurer refuses
+    lateral thrust at speed. Desktop + mouse recommended.</div>
+</div>
+
+<div id="board" class="overlay hidden">
+  <div class="bhead">
+    <span class="btitle">CONTRACT BOARD</span>
+    <span class="bsub">SALVAGE LIEN RECOVERY · TERMS NON-NEGOTIABLE</span>
+    <span class="bwallet">BANK <b id="b_bank">0 cr</b><br>
+      HAUL <span id="b_haul" class="dim">0 cr</span><br>
+      <span id="b_saved" class="dim" style="font-size:.625rem">CAREER SAVED</span></span>
+  </div>
+  <div id="b_result" class="hidden"></div>
+  <div class="bcols">
+    <div class="bleft">
+      <div class="bsect">// AVAILABLE CONTRACTS — [W/S] SELECT · [ENTER] ACCEPT &amp; JUMP</div>
+      <div id="b_offers"></div>
+    </div>
+    <div class="bright">
+      <div class="bsect">// PRE-JUMP LOADOUT</div>
+      <div class="loadout" style="flex-direction:column">
+        <div class="lo sel" data-gun="bolts"><b>BOLTS</b><span>hull killer · the repo standard</span></div>
+        <div class="lo" data-gun="ion"><b>ION</b><span>engine killer · capture tool</span></div>
+      </div>
+      <div class="bsect" style="margin-top:16px">// UPGRADES — PERMANENT, SURVIVE EJECT</div>
+      <div id="b_upgrades"></div>
+      <div class="bstats" id="b_stats"></div>
+      <div class="bsect" style="margin-top:16px">// LIEN HOLDER</div>
+      <div id="b_lien"></div>
+    </div>
+  </div>
+  <div class="bfoot">
+    <button id="b_launch" class="bbtn">ACCEPT &amp; JUMP</button>
+    <button id="b_reroll" class="bbtn sec">NEW OFFERS</button>
+    <button id="b_back" class="bbtn sec">CLEAR RUN</button>
+    <span id="b_loadhint"></span>
+  </div>
 </div>
 
 <div id="help" class="overlay hidden">
@@ -103,14 +210,26 @@
     <div><b>A / D</b> roll &nbsp;·&nbsp; <b>Q / E</b> lateral thrusters — slide without moving your nose</div>
     <div><b>LMB / F</b> fire — green X is the lead pip: put it on the target</div>
     <div><b>TAB</b> cycle target &nbsp;·&nbsp; <b>G</b> swap bolts / ion</div>
+    <div><b>C</b> hold to clamp (disabled target, &lt;48m, relative speed &lt;26) &nbsp;·&nbsp; <b>X</b> release</div>
+    <div><b>1 / 2 / 3</b> power pips to guns / shields / engines &nbsp;·&nbsp; <b>0</b> balance 2/2/2</div>
+    <div><b>J</b> extract at a nav buoy (&lt;260m) — converts HAUL into BANK</div>
+    <div><b>B</b> contract board (between runs)</div>
     <div><b>T</b> live tuning: drift, corner speed, turn rate, phosphor, darts</div>
     <div><b>R</b> reset ship &nbsp;·&nbsp; <b>M</b> mute &nbsp;·&nbsp; <b>H</b> close this</div>
   </div>
-  <div class="flavor">BOLTS kill hull. ION kills engines — a DART with dead engines
-    drifts, helpless, marked DISABLED (the clamp arrives in M2). Ion barely dents
-    hull, so it cannot finish a kill: loadout is a real choice. Guns overheat if
-    held. RCS interlocks above 100 u/s — the tow insurer refuses lateral thrust
-    at speed; each future hull has its own excuse.</div>
+  <div class="flavor">BOLTS kill hull. ION kills engines — a target with dead engines
+    drifts, helpless, marked DISABLED and ready to clamp. Ion barely dents hull, so
+    it cannot finish a kill: loadout is a real choice. Guns overheat if held. RCS
+    interlocks above 100 u/s — the tow insurer refuses lateral thrust at speed;
+    each future hull has its own excuse.</div>
+  <div class="flavor">INCOMING FIRE arcs around the reticle show bearing and type:
+    crimson is kinetic hull damage, cyan is ion, amber is a rock. The arc stays
+    pinned to the direction the shot came from as you turn. CONTACTS lists every
+    hostile in TAB order — the highlighted row is your current target, and a cyan
+    [DISABLED] tag means it is ready to clamp.</div>
+  <div class="flavor">HAUL is what you are carrying; BANK is what you own. Only
+    extraction converts one into the other, and hull zero under contract loses the
+    hold but never your upgrades. Your career saves automatically.</div>
   <div class="flavor">GREEN circle-with-wings = velocity vector (prograde). When it splits
     from your nose marker, you are drifting. Q/E slides you sideways — watch prograde
     split; authority fades as you speed up. Amber diamonds = nav buoys — practice
@@ -228,6 +347,37 @@ const WEAPONS={
 
 const MAXSPD=120, BOOSTSPD=220, ACCEL=42, DECEL=60, BRAKE=150, BOOST_ACCEL=160;
 
+/* Phosphor contrast hierarchy. Tuned to the existing CRT palette rather than
+   the raw brief values: the game renders additively ('lighter') over black,
+   so perceived brightness runs hotter than a normal DOM swatch. Ratios are
+   against the #050709 panel background.
+
+   primary   ~16:1  active targets, headers, primary metrics
+   secondary ~8:1   keybind text, contract summaries, inactive labels
+   muted     ~5.0:1 flavour/subtext — WCAG AA floor, never below this
+                    (#647a87 from the brief measures 4.49:1 vs #050709, just
+                     under AA; nudged to #6b8290 so the floor actually holds)
+   structure        wireframe, borders, dividers (not text)
+   threat/ion       damage arcs, warnings */
+const UI={
+  primary:'#e6f4f8',
+  secondary:'#94aab5',
+  muted:'#6b8290',
+  hint:'#6e8694',
+  sublabel:'#8ba3b0',
+  structure:'#1e3a4a',
+  pipOff:'#263844',
+  pipEdge:'#4e6e82',
+  track:'#385060',
+  threat:'#ff4d4d',
+  impact:'#ff9e2c',
+  ion:'#38bdf8',
+  ionPulse:'#a855f7',
+  rowFill:'rgba(56,189,248,0.14)',
+  // legacy accents kept — class colours are a game language, not chrome
+  cyan:'#59e6ff', dim:'#1e5f6e', amber:'#ffb347', green:'#7dffa8', red:'#ff5a5a',
+};
+
 const BARKS={
   boot:'Hardlight array at 61 percent. Within tolerance. Mine, not yours.',
   boost:'Afterburner lit. Do not tell the insurer.',
@@ -237,12 +387,26 @@ const BARKS={
         'He is no longer a scheduling problem.'],
   disabled:'Engines dead. He is drifting. Clamp is offline — warranty.',
   deferred:'Hulk logged for deferred recovery. We will be back. Probably.',
+  clampStart:'Clamp extending. Hold station. Try not to be shot.',
+  clampDone:'Clamp locked. He is ours. Handling will suffer. Payment will not.',
+  clampBreak:'Clamp withdrawn. Match speed and stay close.',
+  towRelease:'Tow released. He is drifting again. So is our fee.',
+  towHint:'Tow active. Afterburner inhibited — we are dragging a ship.',
   overheat:'Gun core overheat. The warranty does not cover enthusiasm.',
   cooled:'Gun core nominal. Resume hostilities.',
   takingFire:'We are being shot at. Filing that under "expected".',
   lockout:'Interlock. The insurer says no.',
   hit:['Regrettable. Rock: one. Hull: zero.','That asteroid came out of nowhere. Logged.',
        'Impact absorbed. Mostly by us.','The rock won that exchange.'],
+  bountyFlees:'Bounty is running. He has decided the fee is not worth it.',
+  contractCaptured:'Alive and aboard. The client will be pleased. We will be slower.',
+  contractKilled:'Bounty closed. Fee logged. Extract when ready.',
+  contractScrapped:'You killed a WANTED ALIVE. The client pays for breathing. Enjoy the scrap.',
+  extracted:'Haul banked. Money is now real. Spend it before the next mistake.',
+  eject:'Ejecting. Hold contents lost. Upgrades retained. Priorities intact.',
+  extractPrompt:'Bounty resolved. Return to a nav buoy and hold [J] to extract.',
+  needExtract:'Unbanked haul in the hold. Dying now would be expensive.',
+  powerMove:'Power redistributed. Something is always worse now.',
   wreck:'Derelict on scope. Previous owner unresponsive.',
   hull:'Hull integrity poor. Salvage secured — priorities intact.',
   boundary:'Sensor range limit. The void out there is unbillable.',
@@ -414,6 +578,50 @@ function makeDartMesh(){
 
 const DART_MESH=makeDartMesh();
 
+/* M2 roster. Colour is the class system: orange dart, magenta gunship,
+   yellow ring. Silhouette must read at a glance before the name tag does. */
+function makeGunshipMesh(){
+  // boxy brick: wide slab hull, twin nacelles, stubby nose
+  const verts=[
+    V(-1.5,0.7,1.1),V(1.5,0.7,1.1),V(1.5,-0.7,1.1),V(-1.5,-0.7,1.1),
+    V(-1.5,0.7,-1.4),V(1.5,0.7,-1.4),V(1.5,-0.7,-1.4),V(-1.5,-0.7,-1.4),
+    V(0,0,2.0),                       // nose
+    V(-2.3,0,-0.6),V(2.3,0,-0.6),     // nacelle tips
+  ];
+  const faces=[
+    [0,1,8],[1,2,8],[2,3,8],[3,0,8],
+    [4,6,5],[4,7,6],
+    [0,4,5],[0,5,1],
+    [3,2,6],[3,6,7],
+    [0,3,7],[0,7,4],
+    [1,5,6],[1,6,2],
+    [4,9,7],[5,6,10],
+  ];
+  return finalize({verts,faces});
+}
+
+function makeRingMesh(){
+  // spinning turret platform: an octagonal ring around a small core
+  const verts=[], faces=[], n=8, R=2.0;
+  for(let i=0;i<n;i++){
+    const a=(i/n)*Math.PI*2;
+    verts.push(V(Math.cos(a)*R,Math.sin(a)*R,0.35));
+    verts.push(V(Math.cos(a)*R,Math.sin(a)*R,-0.35));
+  }
+  const c0=verts.length; verts.push(V(0,0,0.75));
+  const c1=verts.length; verts.push(V(0,0,-0.75));
+  for(let i=0;i<n;i++){
+    const a=i*2, b=((i+1)%n)*2;
+    faces.push([a,b,b+1],[a,b+1,a+1]);   // outer band
+    faces.push([c0,a,b]);                // front spokes
+    faces.push([c1,b+1,a+1]);            // rear spokes
+  }
+  return finalize({verts,faces});
+}
+
+const GUNSHIP_MESH=makeGunshipMesh();
+const RING_MESH=makeRingMesh();
+
 /* ==================== audio ==================== */
 /* All-synth WebAudio. No assets. Created on first user gesture. */
 
@@ -564,8 +772,578 @@ function bark(text,coolKey,cool){
   barkState.text=text; barkState.t=0; blip(880,0.04,0.03);
 }
 
+/* ==================== power ==================== */
+/* M2: reactor pips — Elite-style power allocation across three systems.
+   Six pips, max four in any one system. Adding to a system takes from the
+   fullest other one, so this is always a trade, never a free upgrade.
+
+   Baseline is 2/2/2, where every modifier is exactly 1.0 — the flight and
+   gun laws are unchanged until the pilot starts moving pips. */
+
+
+const PIP_TOTAL = 6, PIP_MAX = 4;
+const SYSTEMS = ['guns', 'shields', 'engines'];
+
+const POWER = { guns: 2, shields: 2, engines: 2 };
+
+/* Move one pip into `sys`, taking it from the fullest other system. */
+function addPip(sys) {
+  if (!SYSTEMS.includes(sys)) return false;
+  if (POWER[sys] >= PIP_MAX) { blip(180, 0.06, 0.04); return false; }
+  let donor = null;
+  for (const s of SYSTEMS) {
+    if (s === sys || POWER[s] <= 0) continue;
+    if (!donor || POWER[s] > POWER[donor]) donor = s;
+  }
+  if (!donor) return false;
+  POWER[donor]--; POWER[sys]++;
+  blip(700 + POWER[sys] * 90, 0.05, 0.04, 'sine');
+  return true;
+}
+
+function balancePips() {
+  POWER.guns = 2; POWER.shields = 2; POWER.engines = 2;
+  blip(520, 0.08, 0.04, 'sine');
+}
+
+function resetPower() { balancePips(); }
+
+/* Multipliers consumed by the gun, damage, and flight laws.
+   guns    -> heat per shot, cooldown rate
+   shields -> incoming damage, passive hull repair
+   engines -> top speed, turn authority */
+function powerMods() {
+  const g = POWER.guns - 2, s = POWER.shields - 2, e = POWER.engines - 2;
+  return {
+    heat:   1 - 0.13 * g,
+    cool:   1 + 0.22 * g,
+    resist: 1 - 0.10 * s,
+    regen:  Math.max(0, 1 + 0.5 * s),
+    speed:  1 + 0.06 * e,
+    turn:   1 + 0.08 * e,
+  };
+}
+
+/* ==================== economy ==================== */
+/* M2: the salvage economy. Two pools, and the difference is the whole point:
+
+     HAUL    — earned this run, unbanked, riding in the hold. Lost on eject.
+     SALVAGE — banked. Survives eject. Spent on upgrades.
+
+   Money only becomes real when you extract. That is what makes the tow back
+   to the jump point a decision instead of a victory lap. */
+
+
+
+
+
+const WALLET = {
+  haul: 0,        // at risk this run
+  salvage: 0,     // banked, spendable
+  lifetime: 0,    // total ever earned, for the record
+  lost: 0,        // total ever lost to eject
+  ejects: 0,
+  runs: 0,
+};
+
+/* Upgrades are permanent and survive eject — the design's "stakes without
+   permadeath rage". Costs rise per level; effects are read via upgradeMods(). */
+const UPGRADES = {
+  clampServo: {
+    name: 'CLAMP SERVO', max: 3, base: 180, step: 140,
+    desc: 'Faster clamp channel',
+    blurb: 'The servo is off a loading dock. It was never meant to catch a ship.',
+  },
+  towWinch: {
+    name: 'TOW WINCH', max: 3, base: 220, step: 170,
+    desc: 'Less handling loss under tow',
+    blurb: 'A stronger cable does not make the hulk lighter. It helps anyway.',
+  },
+  hullPlate: {
+    name: 'HULL PLATING', max: 3, base: 200, step: 160,
+    desc: 'More hull integrity',
+    blurb: 'Bolted-on freighter plate. The insurer has stopped returning calls.',
+  },
+  gunCoolant: {
+    name: 'GUN COOLANT', max: 3, base: 160, step: 130,
+    desc: 'Slower heat build-up',
+    blurb: 'Coolant loop rerouted from the cabin. The cabin was optional.',
+  },
+  boostCell: {
+    name: 'BOOST CELL', max: 3, base: 190, step: 150,
+    desc: 'Larger afterburner capacitor',
+    blurb: 'Second-hand cell. Holds charge. Mostly. Do not shake it.',
+  },
+};
+
+const owned = {};
+for (const k of Object.keys(UPGRADES)) owned[k] = 0;
+
+function upgradeCost(key) {
+  const u = UPGRADES[key];
+  if (!u) return Infinity;
+  const lvl = owned[key];
+  if (lvl >= u.max) return Infinity;
+  return u.base + u.step * lvl;
+}
+
+function canBuy(key) {
+  return owned[key] < (UPGRADES[key]?.max ?? 0) && WALLET.salvage >= upgradeCost(key);
+}
+
+function buyUpgrade(key) {
+  if (!canBuy(key)) { blip(180, 0.08, 0.05); return false; }
+  const cost = upgradeCost(key);
+  WALLET.salvage -= cost;
+  owned[key]++;
+  blip(880, 0.10, 0.05, 'sine'); blip(1320, 0.16, 0.04, 'sine');
+  bark(UPGRADES[key].name + ' fitted. ' + UPGRADES[key].blurb, 'buy', 0);
+  persist('buy');
+  return true;
+}
+
+/* Credit earnings to the at-risk haul, never straight to the bank. */
+function earn(amount, why) {
+  if (!(amount > 0)) return 0;
+  WALLET.haul += amount;
+  WALLET.lifetime += amount;
+  return amount;
+}
+
+/* Extraction: the haul becomes money. Called on a successful jump out. */
+function bankHaul() {
+  const n = WALLET.haul;
+  WALLET.salvage += n;
+  WALLET.haul = 0;
+  WALLET.runs++;
+  if (n > 0) { blip(660, 0.12, 0.05, 'sine'); blip(990, 0.20, 0.05, 'sine'); }
+  persist('bank');
+  return n;
+}
+
+/* Eject: the hold is gone. Upgrades and banked salvage are not. */
+function ejectPenalty() {
+  const n = WALLET.haul;
+  WALLET.lost += n;
+  WALLET.haul = 0;
+  WALLET.ejects++;
+  bark(BARKS.eject, 'eject', 0);
+  blip(200, 0.4, 0.06, 'sawtooth');
+  persist('eject');
+  return n;
+}
+
+function upgradeMods() {
+  return {
+    clampTime: 1 - 0.15 * owned.clampServo,    // 4.0s -> 2.2s at max
+    towTurn:   1 + 0.10 * owned.towWinch,      // penalties ease, never vanish
+    towSpeed:  1 + 0.07 * owned.towWinch,
+    hullMax:   100 + 20 * owned.hullPlate,
+    heat:      1 - 0.12 * owned.gunCoolant,
+    boostCap:  1 + 0.25 * owned.boostCell,
+  };
+}
+
+function hullMax() { return upgradeMods().hullMax; }
+
+function resetEconomy() {
+  WALLET.haul = 0; WALLET.salvage = 0; WALLET.lifetime = 0;
+  WALLET.lost = 0; WALLET.ejects = 0; WALLET.runs = 0;
+  for (const k of Object.keys(owned)) owned[k] = 0;
+}
+
+/* Between-run reset: keep the bank and upgrades, clear the hold. */
+function resetRun() { WALLET.haul = 0; }
+
+/* ==================== save ==================== */
+/* Save / persistence. localStorage, versioned, fail-soft.
+
+   Persists the CAREER (bank, upgrades, lien ledger, stats), never the
+   in-flight run: reloading mid-fight should not let you bank a haul you
+   hadn't extracted, and should not let you dodge an eject either. The hold
+   is deliberately volatile — that is what makes extraction mean something.
+
+   Every read is defensive. A corrupt or foreign blob must never brick the
+   game; it falls back to a fresh career and reports why. */
+
+
+
+
+const SAVE_KEY = 'deadweight.career.v1';
+const SAVE_VERSION = 1;
+
+const SAVE = {
+  available: false,
+  lastLoad: null,     // 'loaded' | 'fresh' | 'corrupt' | 'version' | 'blocked'
+  lastSave: 0,
+  error: null,
+};
+
+/* Lien ledger. Delinquency is the M3 driver; it lives here from the start so
+   the save format doesn't need migrating when recovery squads land.
+
+   MERIDIAN ACCEPTANCE CORPORATION — "Your future, secured."
+   The lender is an institution, not a villain. Four divisions own the
+   account as it escalates; the letterhead changes, the tone never does.
+   Comms style (binding for every Meridian string in the game):
+     1. Never angry, never emotional. Threats are procedures, not intent.
+     2. Passive voice for harm ("your balance has been adjusted"),
+        active voice for benefits ("we are pleased to credit").
+     3. Euphemism: repossession = "asset return", repo squad = "field
+        specialist", penalty = "adjustment", hunting you = "visiting
+        your operating area".
+     4. Everything carries a reference number (ACCT DW-0001).
+     5. Gratitude scales with hostility. No exclamation points — Pell
+        is the sole exception, and Pell is not in this file. */
+const LIEN = {
+  holder: 'MERIDIAN ACCEPTANCE CORP',
+  tagline: 'Your future, secured.',
+  acct: 'DW-0001',
+  principal: 12000,      // what the hull cost them
+  paid: 0,
+  missed: 0,
+  tier: 0,               // 0 current … 4 repossession
+  runsSinceContact: 0,
+};
+
+/* Each tier: the division that owns the file, the cockpit-stamp line,
+   and the short comms voice used for barks/notices. */
+const LIEN_TIERS = [
+  { key: 'current', label: 'CURRENT',
+    division: 'MERIDIAN ACCEPTANCE CORP',
+    stamp: 'LIEN RECORDED',
+    voice: 'Thank you for your continued partnership.' },
+  { key: 'late', label: 'LATE',
+    division: 'MERIDIAN ACCOUNTS DIVISION',
+    stamp: 'NOTICE ISSUED',
+    voice: 'Our records indicate an installment has not yet been received. No action is required at this time. This notice has been added to your file.' },
+  { key: 'delinquent', label: 'DELINQUENT',
+    division: 'MERIDIAN ASSET RECOVERY',
+    stamp: 'RECOVERY PENDING',
+    voice: 'A field specialist may visit your operating area. Cooperation reduces processing costs, which may be reflected in your balance.' },
+  { key: 'recovery', label: 'RECOVERY',
+    division: 'MERIDIAN ASSET RECOVERY',
+    stamp: 'RECOVERY AUTHORIZED',
+    voice: 'Your account has been escalated within Asset Recovery. Please hold position for collection. We appreciate your patience.' },
+  { key: 'repossession', label: 'REPOSSESSION',
+    division: 'MERIDIAN SPECIAL ASSETS',
+    stamp: 'SPECIAL ASSETS REFERRAL',
+    voice: 'Account DW-0001 has been referred to Special Assets. Please do not maneuver aggressively. It complicates the paperwork.' },
+];
+
+function storage() {
+  try {
+    const s = window.localStorage;
+    if (!s) return null;
+    const k = '__dw_probe';
+    s.setItem(k, '1'); s.removeItem(k);
+    return s;
+  } catch (e) { SAVE.error = String(e && e.message || e); return null; }
+}
+
+function saveAvailable() {
+  const s = storage();
+  SAVE.available = !!s;
+  if (!s && !SAVE.lastLoad) SAVE.lastLoad = 'blocked';
+  return !!s;
+}
+
+function serialize() {
+  return {
+    version: SAVE_VERSION,
+    at: Date.now(),
+    wallet: {
+      salvage: WALLET.salvage, lifetime: WALLET.lifetime,
+      lost: WALLET.lost, ejects: WALLET.ejects, runs: WALLET.runs,
+    },
+    owned: { ...owned },
+    lien: { ...LIEN },
+    prefs: { loadout: S.loadout, hull: S.activeHull },
+  };
+}
+
+function saveCareer() {
+  const s = storage();
+  if (!s) { SAVE.available = false; SAVE.lastLoad = 'blocked'; return false; }
+  try {
+    s.setItem(SAVE_KEY, JSON.stringify(serialize()));
+    SAVE.available = true; SAVE.lastSave = Date.now(); SAVE.error = null;
+    return true;
+  } catch (e) {
+    SAVE.error = String(e && e.message || e);
+    return false;
+  }
+}
+
+/* Clamp every numeric field: a hand-edited save must not produce NaN hull
+   maxima or negative credits that then propagate into the flight law. */
+function num(v, def, lo, hi) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return def;
+  return Math.max(lo, Math.min(hi, n));
+}
+
+function applySave(data) {
+  if (!data || typeof data !== 'object') return false;
+  if (data.version !== SAVE_VERSION) { SAVE.lastLoad = 'version'; return false; }
+  const w = data.wallet || {};
+  WALLET.salvage = num(w.salvage, 0, 0, 1e9);
+  WALLET.lifetime = num(w.lifetime, 0, 0, 1e9);
+  WALLET.lost = num(w.lost, 0, 0, 1e9);
+  WALLET.ejects = num(w.ejects, 0, 0, 1e6);
+  WALLET.runs = num(w.runs, 0, 0, 1e6);
+  WALLET.haul = 0;                       // never restored — see header
+  const o = data.owned || {};
+  for (const k of Object.keys(UPGRADES))
+    owned[k] = Math.floor(num(o[k], 0, 0, UPGRADES[k].max));
+  const l = data.lien || {};
+  LIEN.paid = num(l.paid, 0, 0, 1e9);
+  LIEN.missed = Math.floor(num(l.missed, 0, 0, 1e6));
+  LIEN.tier = Math.floor(num(l.tier, 0, 0, LIEN_TIERS.length - 1));
+  LIEN.runsSinceContact = Math.floor(num(l.runsSinceContact, 0, 0, 1e6));
+  LIEN.principal = num(l.principal, LIEN.principal, 1, 1e9);
+  const p = data.prefs || {};
+  if (p.loadout === 'bolts' || p.loadout === 'ion') S.loadout = p.loadout;
+  return true;
+}
+
+function loadCareer() {
+  const s = storage();
+  if (!s) { SAVE.available = false; SAVE.lastLoad = 'blocked'; return false; }
+  SAVE.available = true;
+  const raw = s.getItem(SAVE_KEY);
+  if (!raw) { SAVE.lastLoad = 'fresh'; return false; }
+  let data;
+  try { data = JSON.parse(raw); }
+  catch { SAVE.lastLoad = 'corrupt'; return false; }
+  const ok = applySave(data);
+  if (ok) SAVE.lastLoad = 'loaded';
+  else if (SAVE.lastLoad !== 'version') SAVE.lastLoad = 'corrupt';
+  return ok;
+}
+
+function wipeCareer() {
+  const s = storage();
+  if (s) { try { s.removeItem(SAVE_KEY); } catch {} }
+  WALLET.salvage = 0; WALLET.haul = 0; WALLET.lifetime = 0;
+  WALLET.lost = 0; WALLET.ejects = 0; WALLET.runs = 0;
+  for (const k of Object.keys(UPGRADES)) owned[k] = 0;
+  LIEN.paid = 0; LIEN.missed = 0; LIEN.tier = 0; LIEN.runsSinceContact = 0;
+  SAVE.lastLoad = 'fresh';
+  return true;
+}
+
+/* Called on every bank / eject / purchase — the moments that change the
+   career. Cheap enough to call directly; no debounce needed at this scale. */
+function persist(reason) {
+  const ok = saveCareer();
+  if (!ok && SAVE.available === false && reason === 'boot')
+    bark('Storage unavailable. This career will not survive the session.', 'nosave', 0);
+  return ok;
+}
+
+function careerSummary() {
+  return {
+    bank: WALLET.salvage, runs: WALLET.runs, ejects: WALLET.ejects,
+    upgrades: Object.values(owned).reduce((a, b) => a + b, 0),
+    lienTier: LIEN_TIERS[LIEN.tier].label,
+    hullMax: upgradeMods().hullMax,
+  };
+}
+
+/* ==================== contracts ==================== */
+/* M2: contracts — the bounty board and the run lifecycle.
+
+   Three types, and the distinction is economic, not cosmetic:
+
+     DEAD ONLY      no pilot aboard. Kill pays full. Capture is impossible.
+     DEAD OR ALIVE  kill pays base, capture pays ~2x. The core decision.
+     WANTED ALIVE   kill pays SCRAP ONLY. Capture pays full + a module.
+
+   A run is: accept -> jump in -> resolve the bounty -> extract to bank.
+   Until you extract, everything you earned is HAUL and dies with you. */
+
+
+
+
+
+
+const CONTRACT_TYPES = {
+  deadOnly: {
+    key: 'deadOnly', label: 'DEAD ONLY', color: '#ff5a5a',
+    killMul: 1.0, captureMul: 0, scrapMul: 1.0,
+    canCapture: false,
+    rule: 'No pilot aboard. Destroy the target.',
+    hint: 'BOLTS. Ion is wasted here.',
+  },
+  deadOrAlive: {
+    key: 'deadOrAlive', label: 'DEAD OR ALIVE', color: '#ffb347',
+    killMul: 1.0, captureMul: 2.0, scrapMul: 1.0,
+    canCapture: true,
+    rule: 'Alive pays double. Dead pays base.',
+    hint: 'ION to disable, then clamp — if you can afford the handling.',
+  },
+  wantedAlive: {
+    key: 'wantedAlive', label: 'WANTED ALIVE', color: '#7dffa8',
+    killMul: 0.25, captureMul: 2.6, scrapMul: 0.25,
+    canCapture: true,
+    rule: 'Client wants the pilot breathing. Scrap value if killed.',
+    hint: 'ION only. Bolts will cost you three quarters of the fee.',
+  },
+};
+
+const CALLSIGNS = ['KESTREL', 'MARROW', 'HALYARD', 'SIXPENCE', 'TALLOW', 'CINDER',
+  'BRACKEN', 'QUARTZ', 'VESPER', 'SCRIVEN', 'MERIDIAN', 'OSSUARY', 'LANTERN',
+  'GRAVEL', 'PALLID', 'WINNOW', 'TARE', 'SODIUM', 'HOLLOW', 'FESCUE'];
+
+const POCKETS = ['K-7 DRIFTWOOD', 'B-2 LONG SPILL', 'R-9 TALLOW FIELD',
+  'M-4 COLD ANVIL', 'V-1 SCRATCH', 'D-8 NINE BELLS', 'H-3 PALE REACH'];
+
+const MODIFIERS = [
+  { key: 'none', label: '', desc: '', escorts: 0, pay: 1.0 },
+  { key: 'escorted', label: 'ESCORTED', desc: 'Additional hostiles on station', escorts: 1, pay: 1.25 },
+  { key: 'heavy', label: 'HEAVY ESCORT', desc: 'Multiple hostiles, aggressive', escorts: 2, pay: 1.55 },
+  { key: 'runner', label: 'RUNNER', desc: 'Target flees when wounded', escorts: 0, pay: 1.2 },
+];
+
+const BOARD = { offers: [], serial: 0 };
+
+const RUN = {
+  active: null,          // the accepted contract
+  phase: 'board',        // board | inflight | resolved | extracted | ejected
+  bountyId: null,
+  outcome: null,         // killed | captured | null
+  earned: 0,
+  payout: 0,
+  message: '',
+  extractReady: false,
+};
+
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+/* Risk tier drives payout, escort count, and bounty toughness together,
+   so a bigger fee always means a worse fight. */
+function makeContract(tier) {
+  const t = tier ?? (1 + Math.floor(Math.random() * 3));
+  const roll = Math.random();
+  const type = roll < 0.22 ? CONTRACT_TYPES.deadOnly
+             : roll < 0.82 ? CONTRACT_TYPES.deadOrAlive
+             : CONTRACT_TYPES.wantedAlive;
+  const mod = t >= 3 ? pick(MODIFIERS.slice(1))
+            : t === 2 ? pick(MODIFIERS.slice(0, 3))
+            : pick(MODIFIERS.slice(0, 2));
+  const base = Math.round((260 + t * 190) * mod.pay / 10) * 10;
+  BOARD.serial++;
+  return {
+    id: 'CW-' + String(BOARD.serial).padStart(4, '0'),
+    callsign: pick(CALLSIGNS),
+    pocket: pick(POCKETS),
+    type, tier: t, mod,
+    base,
+    killPay: Math.round(base * type.killMul),
+    capturePay: Math.round(base * type.captureMul),
+    escorts: Math.max(0, t - 1) + mod.escorts,
+    hull: 60 + t * 22,
+    engines: 40 + t * 10,
+  };
+}
+
+function generateBoard(n = 3) {
+  BOARD.offers = [];
+  // guarantee variety: one of each tier, then let the types fall where they may
+  for (let i = 0; i < n; i++) BOARD.offers.push(makeContract(i + 1));
+  return BOARD.offers;
+}
+
+function acceptContract(c) {
+  if (!c) return false;
+  RUN.active = c;
+  RUN.phase = 'inflight';
+  RUN.bountyId = null;
+  RUN.outcome = null;
+  RUN.earned = 0;
+  RUN.payout = 0;
+  RUN.extractReady = false;
+  RUN.message = '';
+  bark('Contract ' + c.id + ' accepted. ' + c.type.rule, 'accept', 0);
+  blip(760, 0.10, 0.05, 'sine');
+  return true;
+}
+
+function contractType() { return RUN.active ? RUN.active.type : null; }
+function captureAllowed() { return !!RUN.active && RUN.active.type.canCapture; }
+function inFlight() { return RUN.phase === 'inflight'; }
+
+/* Resolve the bounty. `captured` picks the payout branch; killing a
+   WANTED ALIVE target pays scrap, which is the intended punishment. */
+function resolveBounty(captured) {
+  const c = RUN.active;
+  if (!c || RUN.phase !== 'inflight') return 0;
+  if (captured && !c.type.canCapture) return 0;
+  RUN.outcome = captured ? 'captured' : 'killed';
+  const pay = captured ? c.capturePay : c.killPay;
+  RUN.payout = pay;
+  earn(pay, 'bounty');
+  RUN.earned = WALLET.haul;
+  RUN.phase = 'resolved';
+  RUN.extractReady = true;
+  RUN.message = captured
+    ? 'BOUNTY SECURED ALIVE — ' + pay + ' cr'
+    : (c.type.killMul < 1 ? 'TARGET KILLED — SCRAP VALUE ONLY — ' + pay + ' cr'
+                          : 'BOUNTY KILLED — ' + pay + ' cr');
+  bark(captured ? BARKS.contractCaptured
+       : (c.type.killMul < 1 ? BARKS.contractScrapped : BARKS.contractKilled), 'resolve', 0);
+  return pay;
+}
+
+/* Small pickups/kill credit during the run — also at risk until extraction. */
+function creditSalvage(amount) {
+  if (RUN.phase !== 'inflight' && RUN.phase !== 'resolved') return 0;
+  const n = earn(amount, 'salvage');
+  RUN.earned = WALLET.haul;
+  return n;
+}
+
+function extract() {
+  if (RUN.phase !== 'resolved') return 0;
+  const n = bankHaul();
+  RUN.phase = 'extracted';
+  RUN.message = 'EXTRACTED — ' + n + ' cr BANKED';
+  bark(BARKS.extracted, 'extract', 0);
+  generateBoard();          // fresh offers for the next run
+  return n;
+}
+
+function failRun() {
+  if (RUN.phase === 'ejected' || RUN.phase === 'extracted') return 0;
+  const n = ejectPenalty();
+  RUN.phase = 'ejected';
+  RUN.payout = 0;
+  RUN.message = 'EJECTED — ' + n + ' cr HAUL LOST';
+  RUN.extractReady = false;
+  return n;
+}
+
+function returnToBoard() {
+  RUN.active = null; RUN.phase = 'board'; RUN.bountyId = null;
+  RUN.outcome = null; RUN.earned = 0; RUN.payout = 0;
+  RUN.message = ''; RUN.extractReady = false;
+  generateBoard();
+}
+
+function resetContracts() {
+  BOARD.offers = []; BOARD.serial = 0;
+  RUN.active = null; RUN.phase = 'board'; RUN.bountyId = null;
+  RUN.outcome = null; RUN.earned = 0; RUN.payout = 0;
+  RUN.message = ''; RUN.extractReady = false;
+}
+
 /* ==================== combat ==================== */
 /* M1 combat: DART attack-run AI, guns, subsystem damage, shatter, population. */
+
+
+
+
 
 
 
@@ -581,22 +1359,42 @@ const C = {
 
 const enemies=[], shots=[], debris=[];
 
-function spawnDart(){
+/* M2 roster. Each class is a different problem, not a bigger dart:
+     dart    — fast, fragile, attack runs. Cheap.
+     gunship — slow, heavy, soaks damage, long-range fire. Won't dogfight.
+     ring    — stationary area denial. Orbits the bounty, punishes loitering,
+               which is exactly what the clamp channel requires. */
+const CLASSES={
+  dart:{mesh:DART_MESH, r:9, hull:60, engines:40, turn:70, speed:100,
+        color:'#ff8c3a', scrap:25, fireRange:540, burst:4, dmg:7, shotSpeed:320},
+  gunship:{mesh:GUNSHIP_MESH, r:14, hull:150, engines:70, turn:34, speed:62,
+        color:'#ff5ad0', scrap:60, fireRange:760, burst:2, dmg:13, shotSpeed:280},
+  ring:{mesh:RING_MESH, r:16, hull:110, engines:95, turn:22, speed:26,
+        color:'#ffe14a', scrap:50, fireRange:620, burst:6, dmg:6, shotSpeed:300},
+};
+
+function spawnEnemy(kind,opts={}){
+  const cls=CLASSES[kind]||CLASSES.dart;
   const dir=vnorm(V(rand(-1,1),rand(-0.35,0.35),rand(-1,1)));
-  const pos=vadd(ship.pos,vscale(dir,rand(550,850)));
-  C.dartSerial++;
+  const pos=opts.pos??vadd(ship.pos,vscale(dir,rand(550,850)));
   const e={
-    id:C.nextId++, name:'DART-'+String(C.dartSerial).padStart(2,'0'),
-    pos, q:Q(), vel:V(), r:9, mesh:DART_MESH,
-    hull:60, hullMax:60, engines:40, engMax:40,
+    id:C.nextId++, name:opts.name??(kind.toUpperCase()+'-'+String(++C.dartSerial).padStart(2,'0')),
+    kind, cls, pos, q:Q(), vel:V(), r:opts.r??cls.r, mesh:cls.mesh,
+    hull:opts.hull??cls.hull, hullMax:opts.hull??cls.hull,
+    engines:opts.engines??cls.engines, engMax:opts.engines??cls.engines,
     state:'approach', stateT:0, t:0, fireCool:rand(0.4,1.2), burst:0,
     escape:V(0,0,1), flash:0, dead:false,
+    bounty:!!opts.bounty, scrap:opts.scrap??cls.scrap,
+    flees:!!opts.flees, spin:kind==='ring'?rand(0.8,1.6):0,
+    anchor:opts.anchor??null,
   };
-  /* spawn already facing the player — no 2.6s turn-around on arrival */
   e.q=steerToward(e.q,vsub(ship.pos,pos),Math.PI);
-  e.vel=vscale(qrot(e.q,V(0,0,1)),60);
+  e.vel=vscale(qrot(e.q,V(0,0,1)),cls.speed*0.6);
   enemies.push(e);
+  return e;
 }
+
+function spawnDart(){ return spawnEnemy('dart'); }
 
 function steerToward(q,desired,maxRad){
   const f=qrot(q,V(0,0,1)), d=vnorm(desired);
@@ -687,15 +1485,19 @@ function killDart(e){
   spawnDebris(e); boomSound();
   S.shake=Math.min(S.shake+5,12);
   bark(BARKS.kill[Math.floor(Math.random()*BARKS.kill.length)],'kill',3);
+  /* the bounty itself settles the contract; lesser hostiles just pay scrap */
+  if(e.bounty) resolveBounty(false);
+  else creditSalvage(e.scrap ?? 25);
 }
 
 function updateGuns(dt){
-  C.heat=clamp(C.heat-dt*0.34,0,1);
+  const pm=powerMods(), um=upgradeMods();
+  C.heat=clamp(C.heat-dt*0.34*pm.cool,0,1);
   if(C.overheated&&C.heat<0.30){C.overheated=false;bark(BARKS.cooled,'cooled',8);}
   C.fireCool-=dt;
   if(C.firing&&!C.overheated&&C.fireCool<=0){
     const w=WEAPONS[S.loadout];
-    C.fireCool=w.cool; C.heat=clamp(C.heat+w.heat,0,1);
+    C.fireCool=w.cool; C.heat=clamp(C.heat+w.heat*pm.heat*um.heat,0,1);
     if(C.heat>=1){C.overheated=true;bark(BARKS.overheat,'oh',10);}
     const B=basis();
     C.gunSide=-C.gunSide;
@@ -707,6 +1509,7 @@ function updateGuns(dt){
 }
 
 function updateEnemy(e,dt){
+  if(e.state==='towed')return;   // clamp.js owns towed hulks
   e.t+=dt; e.stateT+=dt; e.flash=Math.max(0,e.flash-dt);
   const toP=vsub(ship.pos,e.pos), dist=vlen(toP);
   noteDisabled(e);
@@ -714,47 +1517,92 @@ function updateEnemy(e,dt){
     e.vel=vscale(e.vel,Math.exp(-0.12*dt));
     e.pos=vadd(e.pos,vscale(e.vel,dt));
     qint(e.q,V(0.10,0.16,0.30),dt);
-    /* M1: no clamp yet. The hulk drifts as a practice approach target,
-       then is logged for deferred recovery so the pocket keeps flowing.
-       M2 replaces this timer with the actual clamp channel. */
-    if(e.stateT>22){
+    /* M1 practice: the hulk drifts as an approach target, then is logged
+       for deferred recovery so the pocket keeps flowing.
+       A CONTRACT BOUNTY must never despawn — it is the win condition, and
+       silently deleting it would make the run unresolvable. */
+    if(e.stateT>22&&!e.bounty){
       e.dead=true; e.recovered=true;
       bark(BARKS.deferred,'deferred',8);
     }
     return;
   }
-  const turn=70*Math.PI/180;
+  const cls=e.cls||CLASSES.dart;
+  const turn=cls.turn*Math.PI/180;
   let desired, spd;
   const lead=vadd(ship.pos,vscale(ship.vel,clamp(dist/420,0,1.6)*0.7));
-  if(e.state==='approach'){
-    desired=vsub(lead,e.pos); spd=95;
-    if(dist<430){e.state='attack';e.stateT=0;e.burst=0;}
+
+  /* a wounded RUNNER bounty disengages — chase-down instead of a free kill */
+  if(e.flees&&e.hull<e.hullMax*0.35&&e.state!=='flee'){
+    e.state='flee'; e.stateT=0;
+    e.escape=vnorm(vsub(e.pos,ship.pos));
+    bark(BARKS.bountyFlees,'flees',10);
+  }
+
+  if(e.state==='flee'){
+    desired=e.escape; spd=cls.speed*1.25;
+  }else if(e.kind==='ring'){
+    /* area denial: hold station near the anchor (the bounty) and spin.
+       Does not chase — you can leave its bubble, but the clamp needs you
+       to stay in it. */
+    /* Area denial holds a POINT, not a ship. A 26 u/s platform cannot
+       shadow a 100 u/s bounty, and a turret that chases is not a turret.
+       Anchor to the bounty's station at spawn: the bubble you must enter
+       to clamp, and can leave if you'd rather not. */
+    const anchor=e.anchor&&!e.anchor.dead?e.anchor.pos:(e.anchorPos||ship.pos);
+    if(!e.anchorPos)e.anchorPos={x:anchor.x,y:anchor.y,z:anchor.z};
+    const ang=e.t*0.35+e.id;
+    const orbit=vadd(e.anchorPos,V(Math.cos(ang)*170,Math.sin(ang*0.7)*60,Math.sin(ang)*170));
+    desired=vsub(orbit,e.pos); spd=cls.speed;
+    e.state='attack';
+    e.fireCool-=dt;
+    if(dist<cls.fireRange&&e.fireCool<=0){
+      const f=qrot(e.q,V(0,0,1));
+      const wdir=vnorm(vsub(vadd(ship.pos,vscale(ship.vel,dist/cls.shotSpeed*0.5)),e.pos));
+      const spread=V(rand(-0.03,0.03),rand(-0.03,0.03),rand(-0.03,0.03));
+      shots.push({pos:vadd(e.pos,vscale(f,e.r*1.2)),prev:e.pos,
+        vel:vscale(vnorm(vadd(wdir,spread)),cls.shotSpeed),life:2.4,owner:'e',kind:'ebolt',dmg:cls.dmg});
+      laserSound('enemy'); e.burst++;
+      e.fireCool=e.burst>=cls.burst?2.2:0.18;
+      if(e.burst>=cls.burst)e.burst=0;
+    }
+  }else if(e.state==='approach'){
+    desired=vsub(lead,e.pos); spd=cls.speed*0.95;
+    if(dist<(e.kind==='gunship'?620:430)){e.state='attack';e.stateT=0;e.burst=0;}
   }else if(e.state==='attack'){
-    desired=vsub(lead,e.pos); spd=100;
+    /* gunships stand off and slug; darts close and joust */
+    if(e.kind==='gunship'){
+      desired=dist>520?vsub(lead,e.pos):vnorm(vsub(e.pos,ship.pos));
+      spd=cls.speed;
+    }else{
+      desired=vsub(lead,e.pos); spd=cls.speed;
+    }
     e.fireCool-=dt;
     const f=qrot(e.q,V(0,0,1));
     const aim=vdot(vnorm(toP),f);
-    if(aim>0.975&&dist<540&&e.fireCool<=0){
-      const wdir=vnorm(vsub(vadd(ship.pos,vscale(ship.vel,dist/320*0.6)),e.pos));
+    if(aim>0.975&&dist<cls.fireRange&&e.fireCool<=0){
+      const wdir=vnorm(vsub(vadd(ship.pos,vscale(ship.vel,dist/cls.shotSpeed*0.6)),e.pos));
       const spread=V(rand(-0.018,0.018),rand(-0.018,0.018),rand(-0.018,0.018));
       shots.push({pos:vadd(e.pos,vscale(f,e.r*2)),prev:e.pos,
-        vel:vscale(vnorm(vadd(wdir,spread)),320),life:2.4,owner:'e',kind:'ebolt'});
+        vel:vscale(vnorm(vadd(wdir,spread)),cls.shotSpeed),life:2.4,owner:'e',kind:'ebolt',dmg:cls.dmg});
       laserSound('enemy'); e.burst++;
-      e.fireCool=e.burst>=4?1.5:0.13;
-      if(e.burst>=4)e.burst=0;
+      e.fireCool=e.burst>=cls.burst?1.5:0.13;
+      if(e.burst>=cls.burst)e.burst=0;
     }
-    if(dist<95||e.stateT>2.6){
+    if(e.kind!=='gunship'&&(dist<95||e.stateT>2.6)){
       e.state='break'; e.stateT=0;
       const away=vnorm(vsub(e.pos,ship.pos));
       e.escape=vnorm(vadd(away,V(rand(-0.8,0.8),rand(-0.5,0.5),rand(-0.8,0.8))));
+    }else if(e.kind==='gunship'&&e.stateT>6){
+      e.state='reposition'; e.stateT=0;
     }
   }else if(e.state==='break'){
-    desired=e.escape; spd=118;
+    desired=e.escape; spd=cls.speed*1.18;
     if(e.stateT>2.0){e.state='reposition';e.stateT=0;}
   }else{
     const ang=e.t*0.6+e.id;
     const orbit=vadd(ship.pos,V(Math.cos(ang)*620,rand(-40,40),Math.sin(ang)*620));
-    desired=vsub(orbit,e.pos); spd=105;
+    desired=vsub(orbit,e.pos); spd=cls.speed*1.05;
     if(e.stateT>1.7){e.state='approach';e.stateT=0;}
   }
   /* rock avoidance: don't fly the DART through geometry */
@@ -783,7 +1631,7 @@ function updateCombat(dt){
     if(s.owner==='p'){
       const w=WEAPONS[s.kind];
       for(const e of enemies){
-        if(e.dead)continue;
+        if(e.dead||e.state==='towed')continue;   // don't shoot your own tow
         /* hull sphere + a separate engine sub-sphere at the tail.
            Testing the engine sphere directly is what makes ion precision
            work: a shot through the tail counts even though its closest
@@ -803,7 +1651,11 @@ function updateCombat(dt){
     }else{
       const t=segSphere(s.prev,s.pos,ship.pos,5.5);
       if(t>=0){
-        ship.hull=clamp(ship.hull-7,0,100); ship.lastHit=S.simT;
+        /* bearing from the shot's origin, walked back along its velocity so
+           the arc points at the shooter rather than at the impact point */
+        const from=vsub(s.pos,vscale(vnorm(s.vel),120));
+        noteHit(from,s.kind==='eion'?'ion':'kinetic',(s.dmg??7)/7);
+        ship.hull=clamp(ship.hull-(s.dmg??7)*powerMods().resist,0,hullMax()); ship.lastHit=S.simT;
         S.glitchT=Math.max(S.glitchT,0.18); S.shake=Math.min(S.shake+3,12);
         thud(); consumed=true;
         bark(BARKS.takingFire,'fire',9);
@@ -820,15 +1672,41 @@ function updateCombat(dt){
     if(d.life<=0)debris.splice(i,1);
   }
   for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1);
-  /* keep the practice populated — drifting hulks don't hold a slot,
-     so disabling with ion brings in a fresh threat instead of a dead pocket */
-  const active=enemies.filter(e=>e.state!=='disabled').length;
-  if(active<params.darts){
-    C.respawnT-=dt;
-    if(C.respawnT<=0){spawnDart();C.respawnT=3.5;}
-  }else C.respawnT=3.5;
+  /* Practice mode keeps the pocket populated. Under a contract the pocket
+     is finite and authored — clearing it must actually mean something. */
+  if(!RUN.active){
+    const active=enemies.filter(e=>e.state!=='disabled'&&e.state!=='towed').length;
+    if(active<params.darts){
+      C.respawnT-=dt;
+      if(C.respawnT<=0){spawnDart();C.respawnT=3.5;}
+    }else C.respawnT=3.5;
+  }
   if(C.targetId!=null&&!enemies.some(e=>e.id===C.targetId))pickTarget();
   if(C.targetId==null)pickTarget();
+}
+
+/* Build the pocket for an accepted contract: one bounty plus a threat-budget
+   escort mix. Higher tiers buy gunships and rings, not just more darts. */
+function spawnContract(c){
+  enemies.length=0; shots.length=0; debris.length=0;
+  C.kills=0; C.disabledCount=0; C.targetId=null; C.heat=0; C.overheated=false;
+  C.firing=false; C.fireCool=0; C.respawnT=0; C.dartSerial=0;
+  const b=spawnEnemy('dart',{
+    name:c.callsign, bounty:true, hull:c.hull, engines:c.engines,
+    r:11, scrap:40, flees:c.mod.key==='runner',
+  });
+  RUN.bountyId=b.id;
+  C.targetId=b.id;
+  let budget=c.escorts;
+  let guard=0;
+  while(budget>0&&guard++<12){
+    let kind='dart';
+    if(c.tier>=3&&budget>=2&&guard%3===0){kind='ring';budget-=2;}
+    else if(c.tier>=2&&budget>=2&&guard%2===0){kind='gunship';budget-=2;}
+    else {kind='dart';budget-=1;}
+    spawnEnemy(kind,kind==='ring'?{anchor:b}:{});
+  }
+  return b;
 }
 
 function resetCombat(){
@@ -836,6 +1714,263 @@ function resetCombat(){
   C.kills=0; C.disabledCount=0; C.targetId=null; C.heat=0; C.overheated=false;
   C.firing=false; C.fireCool=0; C.respawnT=0; C.dartSerial=0;
   for(let i=0;i<params.darts;i++)spawnDart();
+}
+
+/* ==================== clamp ==================== */
+/* M2: the capture verb — hold-to-clamp channel on a disabled hulk, then tow.
+   Deliberately decoupled from input: main passes the key state in, so this
+   module owns only capture rules, not bindings. */
+
+
+
+
+
+
+
+
+
+const CLAMP_RANGE = 48;     // m — must get genuinely close
+const CLAMP_SPEED = 26;     // u/s — relative speed must be matched
+const CLAMP_TIME  = 4.0;    // s  — channel length, under fire
+const TOW_DIST    = 30;     // m  — hulk trails this far behind
+const TOW_VALUE   = 150;    // salvage credited on a live capture
+
+/* Tow penalties: the captured ship wrecks your handling, not your guns.
+   Boost is inhibited entirely — you cannot run from a fight carrying a hulk. */
+const TOW_TURN = 0.60, TOW_SPEED = 0.70;
+
+const CLAMP = {
+  progress: 0, target: null, towed: null,
+  captures: 0, salvage: 0, breaking: false,
+};
+
+function towing() { return !!CLAMP.towed; }
+function towPenalty() {
+  if (!CLAMP.towed) return { turn: 1, speed: 1, boost: true };
+  const u = upgradeMods();
+  // the winch eases the penalty but never removes it — towing always costs
+  return { turn: Math.min(0.92, TOW_TURN * u.towTurn),
+           speed: Math.min(0.94, TOW_SPEED * u.towSpeed), boost: false };
+}
+function clampTime() { return CLAMP_TIME * upgradeMods().clampTime; }
+
+/* Why can't we clamp right now? Returned for the HUD prompt. */
+function clampInfo() {
+  if (CLAMP.towed) return { ok: false, e: null, reason: 'TOW ACTIVE — [X] RELEASE' };
+  const e = currentTarget();
+  if (!e) return { ok: false, e: null, reason: 'NO TARGET' };
+  if (e.state === 'towed') return { ok: false, e, reason: 'ALREADY TOWED' };
+  if (e.state !== 'disabled') return { ok: false, e, reason: 'ENGINES LIVE — USE ION' };
+  if (e.bounty && RUN.active && !RUN.active.type.canCapture)
+    return { ok: false, e, reason: 'DEAD ONLY — NO PILOT ABOARD' };
+  const dist = vlen(vsub(e.pos, ship.pos));
+  const rel = vlen(vsub(e.vel, ship.vel));
+  if (dist > CLAMP_RANGE) return { ok: false, e, dist, rel, reason: 'CLOSING — ' + Math.round(dist) + 'm / ' + CLAMP_RANGE + 'm' };
+  if (rel > CLAMP_SPEED) return { ok: false, e, dist, rel, reason: 'MATCH SPEED — ' + Math.round(rel) + ' u/s' };
+  if (ship.boosting) return { ok: false, e, dist, rel, reason: 'DISENGAGE AFTERBURNER' };
+  return { ok: true, e, dist, rel, reason: 'HOLD [C] TO CLAMP' };
+}
+
+function capture(e) {
+  e.state = 'towed'; e.stateT = 0;
+  CLAMP.towed = e; CLAMP.target = null; CLAMP.progress = 0;
+  CLAMP.captures++; CLAMP.salvage += TOW_VALUE;
+  /* a captured bounty settles the contract at the alive rate; a lesser
+     hulk is just towage credit. Either way it is HAUL until extraction. */
+  if (e.bounty) resolveBounty(true);
+  else creditSalvage(TOW_VALUE);
+  bark(BARKS.clampDone, 'clampDone', 4);
+  blip(660, 0.10, 0.06, 'sine'); blip(990, 0.22, 0.05, 'sine');
+}
+
+function releaseTow() {
+  const e = CLAMP.towed;
+  if (!e) return false;
+  e.state = 'disabled'; e.stateT = 0;
+  e.vel = vscale(ship.vel, 0.85);
+  CLAMP.towed = null; CLAMP.progress = 0;
+  bark(BARKS.towRelease, 'towRelease', 4);
+  blip(300, 0.16, 0.05, 'sine');
+  return true;
+}
+
+function resetClamp() {
+  CLAMP.progress = 0; CLAMP.target = null; CLAMP.towed = null;
+  CLAMP.captures = 0; CLAMP.salvage = 0; CLAMP.breaking = false;
+}
+
+/* Keep the hulk station behind us, with a little lag so it feels heavy. */
+function updateTow(dt) {
+  const e = CLAMP.towed;
+  if (!e || e.dead) { CLAMP.towed = null; return; }
+  const B = basis();
+  const want = vadd(ship.pos, vscale(B.f, -TOW_DIST));
+  const k = 1 - Math.exp(-6 * dt);
+  // feedforward our own velocity, then correct the residual error.
+  // Without this the hulk lags by v/rate (~24m at tow speed) and the
+  // cable stretches; with it the hulk holds station at TOW_DIST.
+  e.pos = vadd(vadd(e.pos, vscale(ship.vel, dt)), vscale(vsub(want, e.pos), k));
+  e.vel = vscale(ship.vel, 1);
+  // yaw the hulk toward our heading so the tow line reads cleanly
+  const f = qrot(e.q, V(0, 0, 1));
+  const target = vnorm(B.f);
+  e.q = e.q; // orientation handled by steer in combat for live darts
+  const blended = vnorm(vadd(f, vscale(vsub(target, f), k)));
+  // rebuild a look-rotation from the blended forward vector
+  const z = blended;
+  const up = Math.abs(z.y) > 0.99 ? V(1, 0, 0) : V(0, 1, 0);
+  const x = vnorm(V(up.y * z.z - up.z * z.y, up.z * z.x - up.x * z.z, up.x * z.y - up.y * z.x));
+  const y = V(z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x);
+  // rotation matrix -> quaternion
+  const m00 = x.x, m01 = y.x, m02 = z.x;
+  const m10 = x.y, m11 = y.y, m12 = z.y;
+  const m20 = x.z, m21 = y.z, m22 = z.z;
+  const tr = m00 + m11 + m22;
+  let q;
+  if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; q = { w: 0.25 * s, x: (m21 - m12) / s, y: (m02 - m20) / s, z: (m10 - m01) / s }; }
+  else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; q = { w: (m21 - m12) / s, x: 0.25 * s, y: (m01 + m10) / s, z: (m02 + m20) / s }; }
+  else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; q = { w: (m02 - m20) / s, x: (m01 + m10) / s, y: 0.25 * s, z: (m12 + m21) / s }; }
+  else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; q = { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s }; }
+  const L = Math.hypot(q.w, q.x, q.y, q.z) || 1;
+  e.q = { w: q.w / L, x: q.x / L, y: q.y / L, z: q.z / L };
+}
+
+function updateClamp(dt, wantClamp) {
+  if (CLAMP.towed) { updateTow(dt); CLAMP.progress = 0; return; }
+  const info = clampInfo();
+  if (wantClamp && info.ok) {
+    if (CLAMP.target !== info.e) { CLAMP.target = info.e; CLAMP.progress = 0; bark(BARKS.clampStart, 'clampStart', 8); }
+    const before = CLAMP.progress;
+    CLAMP.progress = Math.min(1, CLAMP.progress + dt / clampTime());
+    // ticking feedback each quarter of the channel
+    if (Math.floor(before * 4) !== Math.floor(CLAMP.progress * 4)) blip(520 + CLAMP.progress * 400, 0.04, 0.03);
+    if (CLAMP.progress >= 1) capture(info.e);
+    CLAMP.breaking = false;
+  } else {
+    if (CLAMP.progress > 0.05 && wantClamp && !info.ok) {
+      if (!CLAMP.breaking) { bark(BARKS.clampBreak, 'clampBreak', 6); CLAMP.breaking = true; }
+    }
+    if (!wantClamp) CLAMP.breaking = false;
+    // channel collapses if you drift out, overspeed, or light the burner
+    CLAMP.progress = Math.max(0, CLAMP.progress - dt * 1.6);
+    if (CLAMP.progress === 0) CLAMP.target = null;
+  }
+}
+
+/* ==================== damage ==================== */
+/* Directional incoming-damage indicators.
+
+   A hit records the attacker's bearing in the ship's LOCAL frame at the moment
+   of impact, not a screen angle. Storing it in body axes means the arc stays
+   pinned to the direction the shot actually came from as you turn — a screen
+   angle computed once would slide around the ring as the nose moves and lie
+   about the threat bearing.
+
+   Types are distinct because the responses differ: kinetic hurts the hull,
+   ion stalls the drive (M3). Colour + shape, so it reads without text. */
+
+
+
+
+const HIT_LIFE = 0.65;      // s, linear alpha fade
+const MERGE_DEG = 15;       // hits inside this sector refresh, not stack
+const MAX_HITS = 12;        // ring clutter ceiling
+
+const HITS = { list: [] };
+
+const DAMAGE_KINDS = {
+  kinetic: { color: UI.threat, glow: UI.impact, label: 'HULL' },
+  ion:     { color: UI.ion,    glow: UI.ionPulse, label: 'ION' },
+  crash:   { color: UI.impact, glow: UI.threat, label: 'IMPACT' },
+};
+
+/* Record a hit from a world position (or an explicit direction). */
+function noteHit(fromPos, kind = 'kinetic', strength = 1) {
+  const B = basis();
+  const d = vsub(fromPos, ship.pos);
+  const L = vlen(d);
+  if (L < 1e-6) return null;
+  const n = vscaleSafe(d, 1 / L);
+  // body-frame components: x right, y up, z forward
+  const lx = vdot(n, B.r), ly = vdot(n, B.u), lz = vdot(n, B.f);
+  /* atan2(ly, lx) is the bearing in the screen plane. A hit from directly
+     ahead/behind has lx=ly=0; keep the forward sign so the arc still lands
+     somewhere sensible (top for ahead, bottom for behind) instead of NaN. */
+  let ang;
+  if (Math.abs(lx) < 1e-6 && Math.abs(ly) < 1e-6) ang = lz >= 0 ? -Math.PI / 2 : Math.PI / 2;
+  else ang = Math.atan2(-ly, lx);   // screen y is inverted
+  const hit = { ang, kind, strength, t: 0, life: HIT_LIFE, behind: lz < 0, lz };
+  mergeOrPush(hit);
+  return hit;
+}
+
+function vscaleSafe(v, s) { return { x: v.x * s, y: v.y * s, z: v.z * s }; }
+
+function angDist(a, b) {
+  let d = Math.abs(a - b) % (Math.PI * 2);
+  return d > Math.PI ? Math.PI * 2 - d : d;
+}
+
+/* Merge within a sector so a 4-round burst pulses one bright arc instead of
+   four overlapping ones. Refreshes lifetime and keeps the stronger hit. */
+function mergeOrPush(hit) {
+  const tol = MERGE_DEG * Math.PI / 180;
+  for (const h of HITS.list) {
+    if (h.kind === hit.kind && angDist(h.ang, hit.ang) < tol) {
+      h.t = 0; h.life = HIT_LIFE;
+      h.strength = Math.min(2.5, Math.max(h.strength, hit.strength) + 0.35);
+      h.behind = hit.behind; h.lz = hit.lz;
+      return h;
+    }
+  }
+  HITS.list.push(hit);
+  if (HITS.list.length > MAX_HITS) HITS.list.shift();
+  return hit;
+}
+
+function updateHits(dt) {
+  for (let i = HITS.list.length - 1; i >= 0; i--) {
+    const h = HITS.list[i];
+    h.t += dt;
+    if (h.t >= h.life) HITS.list.splice(i, 1);
+  }
+}
+
+function resetHits() { HITS.list.length = 0; }
+
+/* Render the ring. Called from the HUD with the reticle centre. */
+function renderHits(seg, cx, cy, radius, A, u) {
+  for (const h of HITS.list) {
+    const k = DAMAGE_KINDS[h.kind] || DAMAGE_KINDS.kinetic;
+    const fade = 1 - h.t / h.life;                 // linear
+    const pulse = h.kind === 'ion' ? 0.75 + 0.25 * Math.sin(h.t * 34) : 1;
+    const a = A(Math.min(1, fade * pulse * 0.95));
+    if (a <= 0.01) continue;
+    /* Half-width grows with strength; a heavy hit reads as a wider bracket. */
+    const half = (0.10 + 0.05 * Math.min(h.strength, 2.5));
+    const r = radius * (h.behind ? 1.10 : 1.0);    // behind sits slightly out
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const a1 = h.ang - half + (i / n) * half * 2;
+      const a2 = h.ang - half + ((i + 0.62) / n) * half * 2;
+      seg(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r,
+          cx + Math.cos(a2) * r, cy + Math.sin(a2) * r,
+          k.color, 2.6 * Math.min(1.6, h.strength), a);
+    }
+    /* chevron tip pointing outward — the bearing cue */
+    const tip = r + 9 * u, base = r + 2 * u, spread = 0.055;
+    seg(cx + Math.cos(h.ang - spread) * base, cy + Math.sin(h.ang - spread) * base,
+        cx + Math.cos(h.ang) * tip, cy + Math.sin(h.ang) * tip, k.glow, 2.2, a);
+    seg(cx + Math.cos(h.ang + spread) * base, cy + Math.sin(h.ang + spread) * base,
+        cx + Math.cos(h.ang) * tip, cy + Math.sin(h.ang) * tip, k.glow, 2.2, a);
+    /* rear hits get a dashed inner tick so front/back is distinguishable */
+    if (h.behind) {
+      const ri = radius * 0.90;
+      seg(cx + Math.cos(h.ang - 0.04) * ri, cy + Math.sin(h.ang - 0.04) * ri,
+          cx + Math.cos(h.ang + 0.04) * ri, cy + Math.sin(h.ang + 0.04) * ri,
+          k.color, 1.6, a * 0.7);
+    }
+  }
 }
 
 /* ==================== render ==================== */
@@ -846,9 +1981,15 @@ function resetCombat(){
 
 
 
+
 const VIEW = {
   W:1280, H:720, DPR:1, focal:500, vignette:null,
-  camB:null, camPos:null, shX:0, shY:0,
+  camB:null, camPos:null, shX:0, shY:0, u:1,
+  /* Unified UI scale. Canvas HUD and DOM overlays both read this so the
+     contract board and the reticle grow together from 720p to 4K.
+     Note it is derived from CSS height, not device pixels — otherwise a
+     retina laptop would double-scale text that DPR already handles. */
+  scale:1, uiScale:1,
 };
 
 const canvas=document.getElementById('game');
@@ -859,6 +2000,17 @@ function resize(){
   VIEW.DPR=Math.min(window.devicePixelRatio||1,1.75);
   VIEW.W=Math.floor(window.innerWidth*VIEW.DPR); VIEW.H=Math.floor(window.innerHeight*VIEW.DPR);
   canvas.width=VIEW.W; canvas.height=VIEW.H;
+  /* Scale from CSS pixels so DPR and uiScale stay independent: DPR handles
+     crispness, uiScale handles layout size. */
+  const cssH=window.innerHeight||720;
+  VIEW.scale=Math.max(0.75,Math.min(2.2,cssH/900));
+  VIEW.uiScale=VIEW.scale;
+  /* u = the HUD layout unit. Every HUD offset/radius/line width is expressed
+     in u so one factor moves the whole overlay; DPR alone keeps the world
+     projection crisp without inflating the UI on retina. */
+  VIEW.u=VIEW.DPR*VIEW.scale;
+  if(typeof document!=='undefined'&&document.documentElement&&document.documentElement.style)
+    document.documentElement.style.setProperty('--ui-scale',String(VIEW.scale));
   VIEW.vignette=ctx.createRadialGradient(VIEW.W/2,VIEW.H/2,Math.min(VIEW.W,VIEW.H)*0.38,VIEW.W/2,VIEW.H/2,Math.max(VIEW.W,VIEW.H)*0.72);
   VIEW.vignette.addColorStop(0,'rgba(0,0,0,0)'); VIEW.vignette.addColorStop(1,'rgba(0,0,0,0.55)');
 }
@@ -869,13 +2021,20 @@ function renderCombat(){
   for(const e of enemies){
     const d=vlen(vsub(e.pos,ship.pos));
     if(d>2400)continue;
-    const dis=e.state==='disabled';
-    const col=e.flash>0?'#ffffff':(dis?'#6f7f8a':'#ff8c3a');
-    const alpha=dis?0.6:0.95;
+    const dis=e.state==='disabled', tow=e.state==='towed';
+    /* colour is the class system; a bounty gets a white core so the mark
+       reads before the name tag does */
+    const base=e.bounty?'#e8f6ff':(e.cls?e.cls.color:'#ff8c3a');
+    const col=e.flash>0?'#ffffff':(tow?'#7dffa8':(dis?'#6f7f8a':base));
+    const alpha=(dis||tow)?0.6:0.95;
+    if(tow){
+      // tow line from our nose to the hulk
+      seg3(vadd(ship.pos,vscale(VIEW.camB.f,6)),e.pos,'#7dffa8',1.2,0.5);
+    }
     if(params.solid)drawSolid(e,e.pos,e.r,col,'#050302',1.2,alpha,e.q);
     else drawWire(e,e.pos,e.r,col,1.2,alpha,e.q);
-    /* engine glow: a live thruster tick, dark when disabled */
-    if(!dis){
+    /* engine glow: a live thruster tick, dark when disabled or towed */
+    if(!dis&&!tow){
       const ep=enginePos(e), c=toCam(ep);
       if(c.z>NEAR){
         const p=proj(c), s=2.5*VIEW.DPR;
@@ -929,6 +2088,13 @@ function bucketSeg(x1,y1,x2,y2,color,w,a){
   b.segs.push(x1,y1,x2,y2);
 }
 
+/* HUD strokes scale with the UI unit; world wireframe stays on DPR so the
+   scene's line weight is a rendering choice, not a layout one. Same bucket,
+   so HUD and world segments still batch and glow identically. */
+function hudSeg(x1,y1,x2,y2,color,w,a){
+  bucketSeg(x1,y1,x2,y2,color,w*(VIEW.scale||1),a);
+}
+
 function flushBuckets(){
   ctx.globalCompositeOperation='lighter';
   ctx.lineCap='round';
@@ -944,12 +2110,13 @@ function flushBuckets(){
   ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
 }
 
-function vtext(str,x,y,size,color,alpha,align){
+function vtext(str,x,y,size,color,alpha,align,weight){
   if(alpha<=0.01)return;
-  ctx.font=(size*VIEW.DPR)+'px ui-monospace,Menlo,Consolas,monospace';
+  const px=Math.max(1,Math.round(size*(VIEW.u||VIEW.DPR)));
+  ctx.font=(weight?weight+' ':'')+px+'px ui-monospace,Menlo,Consolas,monospace';
   ctx.textAlign=align||'left'; ctx.textBaseline='middle';
   ctx.globalAlpha=alpha; ctx.fillStyle=color;
-  ctx.shadowColor=color; ctx.shadowBlur=7*VIEW.DPR;
+  ctx.shadowColor=color; ctx.shadowBlur=7*(VIEW.u||VIEW.DPR);
   ctx.fillText(str,x,y);
   ctx.shadowBlur=0; ctx.globalAlpha=1;
 }
@@ -1014,6 +2181,30 @@ function renderCockpit(){
   // dash detail: rivets / seams
   S(0.40,0.92,0.60,0.92,c,1,0.4); S(0.42,0.955,0.58,0.955,c,1,0.3);
   flushBuckets();
+  renderLienStamp(X,Y,S);
+}
+
+/* The lienholder's stamp: a riveted plate on the dash, diegetic proof the
+   hull is financed. At CURRENT it is wallpaper-dim; each escalation makes
+   it louder, and Special Assets turns it red. Paying the lien off flips it
+   to TITLE CLEAR — the one moment Meridian's plate says something you own. */
+function renderLienStamp(X,Y,S){
+  const t=LIEN_TIERS[LIEN.tier];
+  const clear=LIEN.paid>=LIEN.principal;
+  const col=clear?UI.green:(LIEN.tier>=3?UI.threat:(LIEN.tier>=1?UI.amber:UI.muted));
+  const a=clear?0.9:(0.32+LIEN.tier*0.16);
+  const x0=0.205,x1=0.365,y0=0.902,y1=0.972;
+  // plate frame + rivets
+  S(x0,y0,x1,y0,col,1,a*0.8); S(x0,y1,x1,y1,col,1,a*0.8);
+  S(x0,y0,x0,y1,col,1,a*0.8); S(x1,y0,x1,y1,col,1,a*0.8);
+  S(x0+0.006,y0+0.008,x0+0.010,y0+0.008,col,1,a); S(x1-0.010,y0+0.008,x1-0.006,y0+0.008,col,1,a);
+  flushBuckets();
+  const tx=X(x0+0.012), w=7.5;
+  vtext(clear?'TITLE CLEAR':LIEN.holder,tx,Y(y0+0.018),w,col,a,'left','bold');
+  vtext(clear?'NO LIEN RECORDED · ACCT '+LIEN.acct
+             :t.stamp+' · ACCT '+LIEN.acct,tx,Y(y0+0.040),w-1,col,a*0.9);
+  if(!clear&&LIEN.tier>0)
+    vtext(t.division,tx,Y(y0+0.058),w-1.5,col,a*0.75);
 }
 
 function renderEngageBackdrop(){
@@ -1057,11 +2248,19 @@ function renderBoot(dt){
   bucketSeg(VIEW.W/2-bw/2,VIEW.H*0.62,VIEW.W/2-bw/2+bw*p,VIEW.H*0.62,'#59e6ff',2,0.9);
   flushBuckets();
   if(S.bootT>=2.3){
-    S.state='play'; S.playT=0;
+    /* M2: boot lands on the contract board, not straight into a fight.
+       The pocket is populated as a live backdrop; the sim stays frozen
+       until a contract is accepted and you jump. */
+    S.state='board'; S.playT=0;
     resetCombat();
     bark(BARKS.boot);
+    if(typeof onBootDone==='function')onBootDone();
   }
 }
+
+/* main registers this so render never has to import the board module. */
+let onBootDone=null;
+function setBootHandler(fn){onBootDone=fn;}
 
 /* ==================== hud ==================== */
 /* Cockpit HUD and combat HUD (target box, lead pip, heat, interlock warning). */
@@ -1075,10 +2274,77 @@ function renderBoot(dt){
 
 
 
+
+
+
+
+
+
+/* Contact roster. Ordered exactly as TAB traverses (the `enemies` array
+   order that cycleTarget walks), so pressing TAB visibly steps the highlight
+   down one row. Sorting by distance instead would desync the two. */
+function contactRows(){
+  const rows=[];
+  /* Resolve through currentTarget() rather than reading C.targetId directly:
+     after a spawn/reset the id is null until the next combat tick, and the
+     roster must agree with the target box, which already falls back to
+     pickTarget(). Otherwise the highlight is missing for a frame. */
+  const sel=currentTarget();
+  const selId=sel?sel.id:C.targetId;
+  for(const e of enemies){
+    if(e.dead)continue;
+    rows.push({
+      e, dist:vlen(vsub(e.pos,ship.pos)),
+      selected:selId===e.id,
+      state:e.state==='towed'?'TOWED':e.state==='disabled'?'DISABLED'
+            :e.state==='flee'?'FLEEING':e.bounty?'BOUNTY':'ACTIVE',
+    });
+  }
+  return rows;
+}
+
+function renderContacts(A,cx){
+  const rows=contactRows();
+  if(!rows.length)return;
+  const x=20*VIEW.u;
+  let y=138*VIEW.u;
+  const live=rows.filter(r=>r.state!=='TOWED').length;
+  vtext('CONTACTS '+String(live).padStart(2,'0'),x,y,10,UI.secondary,A(0.9));
+  y+=16*VIEW.u;
+  const maxRows=6;
+  for(let i=0;i<Math.min(rows.length,maxRows);i++){
+    const r=rows[i], e=r.e;
+    const idx=String(i+1).padStart(2,'0');
+    const name=(e.name||'CONTACT').slice(0,9).padEnd(9,' ');
+    const dist=(Math.round(r.dist)+'m').padStart(6,' ');
+    /* state colour: capture-ready is the one you're hunting for */
+    const sc=r.state==='DISABLED'?UI.ion
+            :r.state==='TOWED'?UI.green
+            :r.state==='FLEEING'?UI.impact
+            :r.state==='BOUNTY'?UI.primary
+            :(RUN.active&&!RUN.active.type.canCapture?UI.muted:UI.secondary);
+    const firing=!e.dead&&e.state==='attack'&&e.fireCool<0.2;
+    const col=r.selected?UI.primary:UI.secondary;
+    if(r.selected){
+      /* left accent bar + tinted fill: readable peripherally */
+      const w=210*VIEW.u,h=13*VIEW.u;
+      ctx.globalAlpha=A(1);ctx.fillStyle=UI.rowFill;
+      ctx.fillRect(x-4*VIEW.u,y-h/2,w,h);ctx.globalAlpha=1;
+      hudSeg(x-6*VIEW.u,y-h/2,x-6*VIEW.u,y+h/2,UI.ion,2,A(0.95));
+    }
+    vtext((r.selected?'>':' ')+idx+' '+name+dist,x,y,10,col,A(r.selected?1:0.8));
+    vtext('['+(firing?'FIRING':r.state)+']',x+214*VIEW.u,y,9,firing?UI.threat:sc,A(0.9));
+    y+=15*VIEW.u;
+  }
+  if(rows.length>maxRows)
+    vtext('+'+(rows.length-maxRows)+' MORE',x,y,9,UI.muted,A(0.7));
+  flushBuckets();
+}
+
 function renderCombatHUD(A){
   const cx=VIEW.W/2+VIEW.shX, cy=VIEW.H/2+VIEW.shY;
-  const white='#e8f6ff', cyan='#59e6ff', dim='#1e5f6e',
-        amber='#ffb347', green='#7dffa8', red='#ff5a5a', orange='#ff8c3a';
+  const white=UI.primary, cyan=UI.cyan, dim=UI.structure,
+        amber=UI.amber, green=UI.green, red=UI.threat, orange='#ff8c3a';
   const e=currentTarget();
 
   if(e){
@@ -1088,27 +2354,28 @@ function renderCombatHUD(A){
     const boxCol=dis?'#8fa3ad':orange;
     if(c.z>NEAR){
       const p=proj(c);
-      const rad=clamp(e.r*VIEW.focal/c.z,9*VIEW.DPR,150*VIEW.DPR);
+      const rad=clamp(e.r*VIEW.focal/c.z,9*VIEW.u,150*VIEW.u);
       const k=rad*0.55;
       /* corner brackets */
       for(const sx of[-1,1])for(const sy of[-1,1]){
-        bucketSeg(p.x+sx*rad,p.y+sy*rad,p.x+sx*rad-sx*k,p.y+sy*rad,boxCol,1.3,A(0.9));
-        bucketSeg(p.x+sx*rad,p.y+sy*rad,p.x+sx*rad,p.y+sy*rad-sy*k,boxCol,1.3,A(0.9));
+        hudSeg(p.x+sx*rad,p.y+sy*rad,p.x+sx*rad-sx*k,p.y+sy*rad,boxCol,1.3,A(0.9));
+        hudSeg(p.x+sx*rad,p.y+sy*rad,p.x+sx*rad,p.y+sy*rad-sy*k,boxCol,1.3,A(0.9));
       }
       flushBuckets();
-      const tx=p.x+rad+8*VIEW.DPR, ty=p.y-rad;
-      vtext(e.name+(dis?' · DISABLED':''),tx,ty,10,boxCol,A(0.95));
-      vtext(Math.round(dist)+'m',tx,ty+13*VIEW.DPR,10,dim,A(0.85));
+      const tx=p.x+rad+8*VIEW.u, ty=p.y-rad;
+      vtext(e.name+(dis?' · DISABLED':''),tx,ty,10,e.bounty?'#e8f6ff':boxCol,A(0.95));
+      if(e.bounty)vtext('◆ BOUNTY',tx,ty-13*VIEW.u,9,'#e8f6ff',A(0.9));
+      vtext(Math.round(dist)+'m',tx,ty+13*VIEW.u,10,UI.muted,A(0.85));
       /* hull + engine bars */
-      const bw=54*VIEW.DPR;
+      const bw=54*VIEW.u;
       const hf=clamp(e.hull/e.hullMax,0,1), ef=clamp(e.engines/e.engMax,0,1);
-      bucketSeg(tx,ty+24*VIEW.DPR,tx+bw,ty+24*VIEW.DPR,dim,1,A(0.5));
-      bucketSeg(tx,ty+24*VIEW.DPR,tx+bw*hf,ty+24*VIEW.DPR,red,2,A(0.9));
-      bucketSeg(tx,ty+32*VIEW.DPR,tx+bw,ty+32*VIEW.DPR,dim,1,A(0.5));
-      bucketSeg(tx,ty+32*VIEW.DPR,tx+bw*ef,ty+32*VIEW.DPR,ef>0?'#7ab8ff':'#405060',2,A(0.9));
+      hudSeg(tx,ty+24*VIEW.u,tx+bw,ty+24*VIEW.u,dim,1,A(0.5));
+      hudSeg(tx,ty+24*VIEW.u,tx+bw*hf,ty+24*VIEW.u,red,2,A(0.9));
+      hudSeg(tx,ty+32*VIEW.u,tx+bw,ty+32*VIEW.u,dim,1,A(0.5));
+      hudSeg(tx,ty+32*VIEW.u,tx+bw*ef,ty+32*VIEW.u,ef>0?'#7ab8ff':'#405060',2,A(0.9));
       flushBuckets();
-      vtext('HUL',tx+bw+5*VIEW.DPR,ty+24*VIEW.DPR,8,dim,A(0.7));
-      vtext('ENG',tx+bw+5*VIEW.DPR,ty+32*VIEW.DPR,8,dim,A(0.7));
+      vtext('HUL',tx+bw+5*VIEW.u,ty+24*VIEW.u,8,UI.muted,A(0.7));
+      vtext('ENG',tx+bw+5*VIEW.u,ty+32*VIEW.u,8,UI.muted,A(0.7));
       /* lead pip */
       if(!dis){
         const w=WEAPONS[S.loadout];
@@ -1117,9 +2384,9 @@ function renderCombatHUD(A){
           const aim=vadd(e.pos,vscale(vsub(e.vel,ship.vel),t));
           const lc=toCam(aim);
           if(lc.z>NEAR){
-            const lp=proj(lc), r=4.5*VIEW.DPR;
-            bucketSeg(lp.x-r,lp.y-r,lp.x+r,lp.y+r,green,1.4,A(0.9));
-            bucketSeg(lp.x-r,lp.y+r,lp.x+r,lp.y-r,green,1.4,A(0.9));
+            const lp=proj(lc), r=4.5*VIEW.u;
+            hudSeg(lp.x-r,lp.y-r,lp.x+r,lp.y+r,green,1.4,A(0.9));
+            hudSeg(lp.x-r,lp.y+r,lp.x+r,lp.y-r,green,1.4,A(0.9));
             flushBuckets();
           }
         }
@@ -1131,41 +2398,122 @@ function renderCombatHUD(A){
       const ang=Math.atan2(-ry,rx);
       const R=Math.min(VIEW.W,VIEW.H)*0.34;
       const ax=cx+Math.cos(ang)*R, ay=cy+Math.sin(ang)*R;
-      const s=8*VIEW.DPR;
-      bucketSeg(ax,ay,ax-Math.cos(ang-0.4)*s,ay-Math.sin(ang-0.4)*s,boxCol,1.5,A(0.85));
-      bucketSeg(ax,ay,ax-Math.cos(ang+0.4)*s,ay-Math.sin(ang+0.4)*s,boxCol,1.5,A(0.85));
+      const s=8*VIEW.u;
+      hudSeg(ax,ay,ax-Math.cos(ang-0.4)*s,ay-Math.sin(ang-0.4)*s,boxCol,1.5,A(0.85));
+      hudSeg(ax,ay,ax-Math.cos(ang+0.4)*s,ay-Math.sin(ang+0.4)*s,boxCol,1.5,A(0.85));
       flushBuckets();
     }
   }
 
   /* weapon + heat (right, under hull) */
   const w=WEAPONS[S.loadout];
-  const wx=VIEW.W-64*VIEW.DPR, wy=VIEW.H*0.34+VIEW.H*0.24+40*VIEW.DPR;
-  vtext(w.name,wx+6*VIEW.DPR,wy,13,C.overheated?red:w.color,A(0.95),'right');
-  vtext(w.desc,wx+6*VIEW.DPR,wy+15*VIEW.DPR,8,dim,A(0.7),'right');
-  const hw=54*VIEW.DPR, hx0=wx-hw+6*VIEW.DPR;
-  bucketSeg(hx0,wy+28*VIEW.DPR,hx0+hw,wy+28*VIEW.DPR,dim,1,A(0.5));
-  bucketSeg(hx0,wy+28*VIEW.DPR,hx0+hw*C.heat,wy+28*VIEW.DPR,C.overheated?red:(C.heat>0.75?amber:cyan),2.4,A(0.95));
+  const wx=VIEW.W-64*VIEW.u, wy=VIEW.H*0.34+VIEW.H*0.24+40*VIEW.u;
+  vtext(w.name,wx+6*VIEW.u,wy,15,C.overheated?red:w.color,A(1),'right','bold');
+  vtext(w.desc.toUpperCase(),wx+6*VIEW.u,wy+17*VIEW.u,9,UI.sublabel,A(0.9),'right');
+  const hw=54*VIEW.u, hx0=wx-hw+6*VIEW.u;
+  /* visible track at zero heat, so the bar reads as a gauge not a gap */
+  hudSeg(hx0,wy+30*VIEW.u,hx0+hw,wy+30*VIEW.u,UI.track,2.4,A(0.85));
+  if(C.heat>0.001)
+    hudSeg(hx0,wy+30*VIEW.u,hx0+hw*C.heat,wy+30*VIEW.u,C.overheated?red:(C.heat>0.75?amber:cyan),2.4,A(0.95));
   flushBuckets();
-  vtext(C.overheated?'OVERHEAT':'HEAT',wx+6*VIEW.DPR,wy+41*VIEW.DPR,8,C.overheated?red:dim,A(0.8),'right');
+  vtext(C.overheated?'OVERHEAT':'HEAT',wx+6*VIEW.u,wy+44*VIEW.u,9,C.overheated?red:UI.muted,A(0.85),'right');
 
   /* tally */
-  vtext('KILLS '+String(C.kills).padStart(2,'0')+'   DISABLED '+String(C.disabledCount).padStart(2,'0'),
-        20*VIEW.DPR,54*VIEW.DPR,10,C.kills||C.disabledCount?green:dim,A(0.85));
-  vtext('[LMB/F] FIRE  [TAB] TARGET  [G] SWAP GUN',20*VIEW.DPR,70*VIEW.DPR,8,dim,A(0.6));
+  vtext('KILLS '+String(C.kills).padStart(2,'0')+'   DISABLED '+String(C.disabledCount).padStart(2,'0')
+        +'   CAPTURED '+String(CLAMP.captures).padStart(2,'0'),
+        20*VIEW.u,54*VIEW.u,11,(C.kills||C.disabledCount||CLAMP.captures)?green:UI.secondary,A(0.95));
+  vtext('[LMB/F] FIRE  [TAB] TARGET  [G] SWAP GUN  [C] CLAMP  [X] RELEASE',20*VIEW.u,70*VIEW.u,11,UI.hint,A(0.9));
+  /* wallet: banked vs at-risk haul. The distinction is the stake. */
+  vtext('BANK '+WALLET.salvage+' cr',20*VIEW.u,88*VIEW.u,11,UI.primary,A(0.95));
+  if(WALLET.haul>0){
+    const pulse=0.75+0.25*Math.abs(Math.sin(S.simT*2));
+    vtext('HAUL '+WALLET.haul+' cr  · AT RISK',20*VIEW.u,105*VIEW.u,11,amber,A(0.95)*pulse);
+  }
+  if(CLAMP.salvage>0)
+    vtext('TOWED VALUE '+CLAMP.salvage+' cr',20*VIEW.u,121*VIEW.u,9,UI.muted,A(0.85));
+  renderContacts(A,cx);
+
+  /* ---- contract strip ---- */
+  if(RUN.active){
+    const c=RUN.active;
+    vtext(c.id+' · '+c.type.label+' · '+c.callsign,
+          cx,20*VIEW.u,11,c.type.color,A(0.9),'center');
+    if(RUN.phase==='inflight'){
+      const pay=c.type.canCapture
+        ? ('KILL '+c.killPay+' cr   /   CAPTURE '+c.capturePay+' cr')
+        : ('KILL '+c.killPay+' cr   /   NO PILOT ABOARD');
+      vtext(pay,cx,36*VIEW.u,9,UI.muted,A(0.75),'center');
+    }else if(RUN.phase==='resolved'){
+      const blink=0.6+0.4*Math.abs(Math.sin(S.simT*4));
+      vtext(RUN.message,cx,36*VIEW.u,11,green,A(0.95),'center');
+      vtext('RETURN TO A NAV BUOY · HOLD [J] TO EXTRACT',cx,52*VIEW.u,9,amber,A(0.85)*blink,'center');
+    }
+  }
+
+  /* ---- reactor pips (bottom centre-left) ---- */
+  {
+    const px=cx-108*VIEW.u, py=VIEW.H-96*VIEW.u;
+    const cols={guns:'#ff5a5a',shields:'#7ab8ff',engines:'#7dffa8'};
+    const labels={guns:'GUN',shields:'SHD',engines:'ENG'};
+    let row=0;
+    for(const sys of ['guns','shields','engines']){
+      const y=py+row*13*VIEW.u;
+      vtext(labels[sys],px,y,8,UI.muted,A(0.75));
+      for(let i=0;i<PIP_MAX;i++){
+        const on=i<POWER[sys];
+        const bx=px+30*VIEW.u+i*9*VIEW.u;
+        if(on){
+          hudSeg(bx,y-4*VIEW.u,bx+6*VIEW.u,y-4*VIEW.u,cols[sys],3.4,A(0.98));
+        }else{
+          /* unallocated capacity must be visible peripherally: a filled
+             dark pip with a lit edge, not a near-black gap */
+          hudSeg(bx,y-4*VIEW.u,bx+6*VIEW.u,y-4*VIEW.u,UI.pipOff,3.4,A(0.95));
+          hudSeg(bx,y-6*VIEW.u,bx+6*VIEW.u,y-6*VIEW.u,UI.pipEdge,1,A(0.7));
+          hudSeg(bx,y-2*VIEW.u,bx+6*VIEW.u,y-2*VIEW.u,UI.pipEdge,1,A(0.7));
+        }
+      }
+      row++;
+    }
+    flushBuckets();
+    vtext('[1/2/3] POWER  [0] BALANCE',px,py+42*VIEW.u,9,UI.hint,A(0.8));
+  }
+
+  /* ---- clamp: eligibility prompt, channel ring, tow status ---- */
+  const ci=clampInfo();
+  if(towing()){
+    vtext('TOWED · '+(CLAMP.towed?CLAMP.towed.name:''),cx,VIEW.H*0.13,12,green,A(0.9),'center');
+    vtext('HANDLING -40% TURN / -30% SPEED · AFTERBURNER INHIBITED · [X] RELEASE',
+          cx,VIEW.H*0.13+16*VIEW.u,8,UI.muted,A(0.75),'center');
+  }else if(ci.e&&ci.e.state==='disabled'){
+    const col=ci.ok?green:amber;
+    vtext(ci.reason,cx,VIEW.H*0.76,12,col,A(0.9),'center');
+    if(ci.ok&&ci.dist!=null)
+      vtext(Math.round(ci.dist)+'m · REL '+Math.round(ci.rel)+' u/s',cx,VIEW.H*0.76+16*VIEW.u,9,UI.muted,A(0.75),'center');
+  }
+  if(CLAMP.progress>0){
+    const rr=34*VIEW.u, segs=32, done=Math.floor(CLAMP.progress*segs);
+    for(let i=0;i<segs;i++){
+      const a1=(i/segs)*Math.PI*2-Math.PI/2, a2=((i+0.6)/segs)*Math.PI*2-Math.PI/2;
+      hudSeg(cx+Math.cos(a1)*rr,cy+Math.sin(a1)*rr,
+                cx+Math.cos(a2)*rr,cy+Math.sin(a2)*rr,
+                i<done?green:dim,2,A(i<done?0.95:0.35));
+    }
+    flushBuckets();
+    vtext('CLAMPING '+Math.round(CLAMP.progress*100)+'%',cx,cy+rr+16*VIEW.u,11,green,A(0.95),'center');
+  }
 
   /* RCS interlock warning — the hull's own excuse */
   if(ship.strafe&&rcsLocked()){
     const blink=0.55+0.45*Math.abs(Math.sin(S.simT*7));
     vtext('RCS INTERLOCK',cx,VIEW.H*0.70,13,red,A(0.95)*blink,'center');
-    vtext(HULLS[S.activeHull].reason,cx,VIEW.H*0.70+18*VIEW.DPR,9,amber,A(0.85),'center');
+    vtext(HULLS[S.activeHull].reason,cx,VIEW.H*0.70+18*VIEW.u,9,amber,A(0.85),'center');
   }
   /* lockout band on the speed tape */
-  const tx=64*VIEW.DPR, ty0=VIEW.H*0.30, th=VIEW.H*0.34;
+  const tx=64*VIEW.u, ty0=VIEW.H*0.30, th=VIEW.H*0.34;
   const lockY=ty0+th*(1-rcsLimit()/BOOSTSPD);
-  bucketSeg(tx-9*VIEW.DPR,lockY,tx+7*VIEW.DPR,lockY,red,1,A(0.55));
+  hudSeg(tx-9*VIEW.u,lockY,tx+7*VIEW.u,lockY,red,1,A(0.55));
   flushBuckets();
-  vtext('RCS',tx-12*VIEW.DPR,lockY,7,red,A(0.6),'right');
+  vtext('RCS',tx-12*VIEW.u,lockY,7,red,A(0.6),'right');
 }
 
 function renderHUD(){
@@ -1173,112 +2521,122 @@ function renderHUD(){
   const A=a=>a*hudIn;
   const flick=(Math.random()<0.02&&S.glitchT>0)?0.3:1;
   const cx=VIEW.W/2+VIEW.shX, cy=VIEW.H/2+VIEW.shY;
-  const white='#e8f6ff', cyan='#59e6ff', dim='#1e5f6e',
-        amber='#ffb347', green='#7dffa8', red='#ff5a5a';
+  const white=UI.primary, cyan=UI.cyan, dim=UI.structure,
+        amber=UI.amber, green=UI.green, red=UI.threat;
 
   /* nose marker (where the ship points) */
-  const nr=6*VIEW.DPR;
-  bucketSeg(cx-nr,cy,cx-nr*0.4,cy,white,1.3,A(0.9));
-  bucketSeg(cx+nr*0.4,cy,cx+nr,cy,white,1.3,A(0.9));
-  bucketSeg(cx,cy-nr,cx,cy-nr*0.4,white,1.3,A(0.9));
-  bucketSeg(cx,cy+nr*0.4,cx,cy+nr,white,1.3,A(0.9));
+  const nr=6*VIEW.u;
+  hudSeg(cx-nr,cy,cx-nr*0.4,cy,white,1.3,A(0.9));
+  hudSeg(cx+nr*0.4,cy,cx+nr,cy,white,1.3,A(0.9));
+  hudSeg(cx,cy-nr,cx,cy-nr*0.4,white,1.3,A(0.9));
+  hudSeg(cx,cy+nr*0.4,cx,cy+nr,white,1.3,A(0.9));
 
   /* RCS chevron: lit on the active strafe side */
   if(ship.strafe){
-    const s=ship.strafe, ox=cx+s*26*VIEW.DPR, sz=5*VIEW.DPR;
+    const s=ship.strafe, ox=cx+s*26*VIEW.u, sz=5*VIEW.u;
     const ca=A(0.5+0.4*Math.abs(Math.sin(S.simT*8)));
-    bucketSeg(ox-s*sz,cy-sz,ox,cy,amber,1.4,ca);
-    bucketSeg(ox,cy,ox-s*sz,cy+sz,amber,1.4,ca);
+    hudSeg(ox-s*sz,cy-sz,ox,cy,amber,1.4,ca);
+    hudSeg(ox,cy,ox-s*sz,cy+sz,amber,1.4,ca);
   }
 
   /* mouse reticle (turn command) */
   if(ship.mouseIn){
-    const rx=I.mouseX*VIEW.DPR+VIEW.shX, ry=I.mouseY*VIEW.DPR+VIEW.shY, rr=10*VIEW.DPR;
+    /* Mouse coords are CSS px; the backing store is CSS×DPR. Do NOT use
+       VIEW.u here — the extra uiScale factor would slide the reticle off
+       the cursor (worse the further right/down, worse at large uiScale).
+       Only the reticle's SIZE scales with u. */
+    const rx=I.mouseX*VIEW.DPR+VIEW.shX, ry=I.mouseY*VIEW.DPR+VIEW.shY, rr=10*VIEW.u;
     const n=10;
     for(let i=0;i<n;i++){
       const a1=(i/n)*Math.PI*2, a2=((i+0.55)/n)*Math.PI*2;
-      bucketSeg(rx+Math.cos(a1)*rr,ry+Math.sin(a1)*rr,
+      hudSeg(rx+Math.cos(a1)*rr,ry+Math.sin(a1)*rr,
                 rx+Math.cos(a2)*rr,ry+Math.sin(a2)*rr,cyan,1.2,A(0.8));
     }
-    bucketSeg(rx-1.5*VIEW.DPR,ry,rx+1.5*VIEW.DPR,ry,cyan,1.2,A(0.8));
+    hudSeg(rx-1.5*VIEW.u,ry,rx+1.5*VIEW.u,ry,cyan,1.2,A(0.8));
     const dx=rx-cx,dy=ry-cy;
-    if(Math.hypot(dx,dy)>60*VIEW.DPR)
-      bucketSeg(cx+dx*0.15,cy+dy*0.15,cx+dx*0.85,cy+dy*0.85,dim,1,A(0.35));
+    if(Math.hypot(dx,dy)>60*VIEW.u)
+      hudSeg(cx+dx*0.15,cy+dy*0.15,cx+dx*0.85,cy+dy*0.85,dim,1,A(0.35));
   }
+
+  /* incoming-damage ring: bearing + type, pinned to the reticle so you can
+     read a threat without looking away from where you're aiming */
+  renderHits(hudSeg,cx,cy,110*VIEW.u,A,VIEW.u);
+  flushBuckets();
 
   /* prograde marker: velocity vector — the drift telltale */
   if(ship.speed>5){
     const vd=vnorm(ship.vel), c=V(vdot(vd,VIEW.camB.r),vdot(vd,VIEW.camB.u),vdot(vd,VIEW.camB.f));
     if(c.z>0.1){
-      const p=proj(c), r=5*VIEW.DPR;
+      const p=proj(c), r=5*VIEW.u;
       const n=8;
       for(let i=0;i<n;i++){
         const a1=(i/n)*Math.PI*2,a2=((i+0.6)/n)*Math.PI*2;
-        bucketSeg(p.x+Math.cos(a1)*r,p.y+Math.sin(a1)*r,
+        hudSeg(p.x+Math.cos(a1)*r,p.y+Math.sin(a1)*r,
                   p.x+Math.cos(a2)*r,p.y+Math.sin(a2)*r,green,1.2,A(0.85));
       }
-      bucketSeg(p.x-r,p.y,p.x-r*1.8,p.y,green,1.2,A(0.85));
-      bucketSeg(p.x+r,p.y,p.x+r*1.8,p.y,green,1.2,A(0.85));
-      bucketSeg(p.x,p.y-r,p.x,p.y-r*1.8,green,1.2,A(0.85));
+      hudSeg(p.x-r,p.y,p.x-r*1.8,p.y,green,1.2,A(0.85));
+      hudSeg(p.x+r,p.y,p.x+r*1.8,p.y,green,1.2,A(0.85));
+      hudSeg(p.x,p.y-r,p.x,p.y-r*1.8,green,1.2,A(0.85));
     }
   }
   flushBuckets();
 
   /* speed tape (left) with corner-speed band */
-  const tx=64*VIEW.DPR, ty0=VIEW.H*0.30, th=VIEW.H*0.34;
+  const tx=64*VIEW.u, ty0=VIEW.H*0.30, th=VIEW.H*0.34;
   const spdFrac=clamp(ship.speed/BOOSTSPD,0,1);
   const cornerY=ty0+th*(1-cornerSpeed()/BOOSTSPD);
   const maxY=ty0+th*(1-MAXSPD/BOOSTSPD);
-  bucketSeg(tx,ty0,tx,ty0+th,dim,1.2,A(0.8));
+  hudSeg(tx,ty0,tx,ty0+th,dim,1.2,A(0.8));
   // corner band: bracket around corner speed
-  bucketSeg(tx-7*VIEW.DPR,cornerY-5*VIEW.DPR,tx-7*VIEW.DPR,cornerY+5*VIEW.DPR,cyan,1.4,A(0.9));
-  bucketSeg(tx-7*VIEW.DPR,cornerY-5*VIEW.DPR,tx-3*VIEW.DPR,cornerY-5*VIEW.DPR,cyan,1.4,A(0.9));
-  bucketSeg(tx-7*VIEW.DPR,cornerY+5*VIEW.DPR,tx-3*VIEW.DPR,cornerY+5*VIEW.DPR,cyan,1.4,A(0.9));
-  bucketSeg(tx-3*VIEW.DPR,cornerY,tx+3*VIEW.DPR,cornerY,cyan,1,A(0.5));
+  hudSeg(tx-7*VIEW.u,cornerY-5*VIEW.u,tx-7*VIEW.u,cornerY+5*VIEW.u,cyan,1.4,A(0.9));
+  hudSeg(tx-7*VIEW.u,cornerY-5*VIEW.u,tx-3*VIEW.u,cornerY-5*VIEW.u,cyan,1.4,A(0.9));
+  hudSeg(tx-7*VIEW.u,cornerY+5*VIEW.u,tx-3*VIEW.u,cornerY+5*VIEW.u,cyan,1.4,A(0.9));
+  hudSeg(tx-3*VIEW.u,cornerY,tx+3*VIEW.u,cornerY,cyan,1,A(0.5));
   // max-speed tick
-  bucketSeg(tx-3*VIEW.DPR,maxY,tx+5*VIEW.DPR,maxY,dim,1,A(0.7));
+  hudSeg(tx-3*VIEW.u,maxY,tx+5*VIEW.u,maxY,dim,1,A(0.7));
   // current speed fill
   const sy=ty0+th*(1-spdFrac);
-  bucketSeg(tx,sy,tx,ty0+th,white,2.2,A(0.9));
-  bucketSeg(tx-4*VIEW.DPR,sy,tx+4*VIEW.DPR,sy,white,1.6,A(1));
+  hudSeg(tx,sy,tx,ty0+th,white,2.2,A(0.9));
+  hudSeg(tx-4*VIEW.u,sy,tx+4*VIEW.u,sy,white,1.6,A(1));
   // throttle setting caret (amber, right side)
   const thrY=ty0+th*(1-ship.throttle*MAXSPD/BOOSTSPD);
-  bucketSeg(tx+5*VIEW.DPR,thrY,tx+10*VIEW.DPR,thrY-4*VIEW.DPR,amber,1.4,A(0.9));
-  bucketSeg(tx+5*VIEW.DPR,thrY,tx+10*VIEW.DPR,thrY+4*VIEW.DPR,amber,1.4,A(0.9));
+  hudSeg(tx+5*VIEW.u,thrY,tx+10*VIEW.u,thrY-4*VIEW.u,amber,1.4,A(0.9));
+  hudSeg(tx+5*VIEW.u,thrY,tx+10*VIEW.u,thrY+4*VIEW.u,amber,1.4,A(0.9));
   // boost capacitor segments
-  const by=ty0+th+18*VIEW.DPR;
+  const by=ty0+th+18*VIEW.u;
   for(let i=0;i<8;i++){
     const on=ship.cap>i/8;
-    const bx=tx-6*VIEW.DPR+i*5*VIEW.DPR;
-    bucketSeg(bx,by,bx,by+8*VIEW.DPR,on?(ship.boosting?amber:cyan):dim,2,A(on?0.9:0.35));
+    const bx=tx-6*VIEW.u+i*5*VIEW.u;
+    hudSeg(bx,by,bx,by+8*VIEW.u,on?(ship.boosting?amber:cyan):dim,2,A(on?0.9:0.35));
   }
   flushBuckets();
-  vtext('SPD',tx-6*VIEW.DPR,ty0-26*VIEW.DPR,10,dim,A(0.9));
-  vtext(String(Math.round(ship.speed)).padStart(3,'0'),tx-6*VIEW.DPR,ty0-12*VIEW.DPR,15,white,A(0.95));
-  vtext('THR '+Math.round(ship.throttle*100)+'%',tx-6*VIEW.DPR,ty0+th+52*VIEW.DPR,10,amber,A(0.8));
-  vtext('BOOST',tx-6*VIEW.DPR,by+16*VIEW.DPR,9,dim,A(0.8));
+  vtext('SPD',tx-6*VIEW.u,ty0-26*VIEW.u,10,UI.secondary,A(0.95));
+  vtext(String(Math.round(ship.speed)).padStart(3,'0'),tx-6*VIEW.u,ty0-12*VIEW.u,15,white,A(0.95));
+  vtext('THR '+Math.round(ship.throttle*100)+'%',tx-6*VIEW.u,ty0+th+52*VIEW.u,10,amber,A(0.8));
+  vtext('BOOST',tx-6*VIEW.u,by+16*VIEW.u,9,UI.secondary,A(0.85));
 
   /* hull bar (right) */
-  const hx=VIEW.W-64*VIEW.DPR, hh=VIEW.H*0.24, hy0=VIEW.H*0.34;
-  const hullCol=ship.hull>60?green:(ship.hull>30?amber:red);
-  bucketSeg(hx,hy0,hx,hy0+hh,dim,1.2,A(0.8));
-  const hfy=hy0+hh*(1-ship.hull/100);
-  bucketSeg(hx,hfy,hx,hy0+hh,hullCol,2.2,A(0.9)*flick);
+  const hx=VIEW.W-64*VIEW.u, hh=VIEW.H*0.24, hy0=VIEW.H*0.34;
+  const hmax=hullMax();
+  const hullCol=ship.hull>hmax*0.6?green:(ship.hull>hmax*0.3?amber:red);
+  hudSeg(hx,hy0,hx,hy0+hh,dim,1.2,A(0.8));
+  const hfy=hy0+hh*(1-ship.hull/hmax);
+  hudSeg(hx,hfy,hx,hy0+hh,hullCol,2.2,A(0.9)*flick);
   flushBuckets();
-  vtext('HULL',hx+6*VIEW.DPR,hy0-26*VIEW.DPR,10,dim,A(0.9),'right');
-  vtext(Math.round(ship.hull)+'%',hx+6*VIEW.DPR,hy0-12*VIEW.DPR,15,hullCol,A(0.95)*flick,'right');
-  vtext('SENSOR 61%',hx+6*VIEW.DPR,hy0+hh+16*VIEW.DPR,9,dim,A(0.7)*flick,'right');
+  vtext('HULL',hx+6*VIEW.u,hy0-26*VIEW.u,10,UI.secondary,A(0.95),'right');
+  vtext(Math.round(ship.hull/hmax*100)+'%',hx+6*VIEW.u,hy0-12*VIEW.u,15,hullCol,A(0.95)*flick,'right');
+  vtext('SENSOR 61%',hx+6*VIEW.u,hy0+hh+16*VIEW.u,9,UI.muted,A(0.85)*flick,'right');
 
   /* radar: Elite-style oval with vertical stems */
-  const rx0=118*VIEW.DPR, ry0=VIEW.H-96*VIEW.DPR, RX=82*VIEW.DPR, RY=30*VIEW.DPR, range=1100, stem=26*VIEW.DPR;
+  const rx0=118*VIEW.u, ry0=VIEW.H-96*VIEW.u, RX=82*VIEW.u, RY=30*VIEW.u, range=1100, stem=26*VIEW.u;
   const rn=26;
   for(let i=0;i<rn;i++){
     const a1=(i/rn)*Math.PI*2,a2=((i+0.7)/rn)*Math.PI*2;
-    bucketSeg(rx0+Math.cos(a1)*RX,ry0+Math.sin(a1)*RY,
+    hudSeg(rx0+Math.cos(a1)*RX,ry0+Math.sin(a1)*RY,
               rx0+Math.cos(a2)*RX,ry0+Math.sin(a2)*RY,dim,1,A(0.8));
   }
-  bucketSeg(rx0-4*VIEW.DPR,ry0,rx0+4*VIEW.DPR,ry0,cyan,1,A(0.9));
-  bucketSeg(rx0,ry0-3*VIEW.DPR,rx0,ry0+3*VIEW.DPR,cyan,1,A(0.9));
+  hudSeg(rx0-4*VIEW.u,ry0,rx0+4*VIEW.u,ry0,cyan,1,A(0.9));
+  hudSeg(rx0,ry0-3*VIEW.u,rx0,ry0+3*VIEW.u,cyan,1,A(0.9));
   const blip=(p,col,square)=>{
     const rel=toCam(p);
     const nx=rel.x/range, nz=rel.z/range;
@@ -1287,40 +2645,48 @@ function renderHUD(){
     const k=L>1?1/L:1;
     const px=rx0+nx*k*RX, py=ry0-nz*k*RY;
     const hy=clamp(rel.y/range,-1,1)*stem;
-    bucketSeg(px,py,px,py-hy,col,1,A(0.55));
+    hudSeg(px,py,px,py-hy,col,1,A(0.55));
     if(square){
-      const s=3*VIEW.DPR;
-      bucketSeg(px-s,py-hy-s,px+s,py-hy-s,col,1.2,A(0.95));
-      bucketSeg(px+s,py-hy-s,px+s,py-hy+s,col,1.2,A(0.95));
-      bucketSeg(px+s,py-hy+s,px-s,py-hy+s,col,1.2,A(0.95));
-      bucketSeg(px-s,py-hy+s,px-s,py-hy-s,col,1.2,A(0.95));
+      const s=3*VIEW.u;
+      hudSeg(px-s,py-hy-s,px+s,py-hy-s,col,1.2,A(0.95));
+      hudSeg(px+s,py-hy-s,px+s,py-hy+s,col,1.2,A(0.95));
+      hudSeg(px+s,py-hy+s,px-s,py-hy+s,col,1.2,A(0.95));
+      hudSeg(px-s,py-hy+s,px-s,py-hy-s,col,1.2,A(0.95));
     }else{
-      bucketSeg(px-1.2*VIEW.DPR,py-hy,px+1.2*VIEW.DPR,py-hy,col,1.6,A(0.85));
+      hudSeg(px-1.2*VIEW.u,py-hy,px+1.2*VIEW.u,py-hy,col,1.6,A(0.85));
     }
   };
   for(const rk of rocks)if(vlen(vsub(rk.pos,ship.pos))<range)blip(rk.pos,'#6a8f7a',false);
   for(const b of buoys)blip(b.pos,amber,false);
   blip(wreck.pos,cyan,true);
   flushBuckets();
-  vtext('SCOPE',rx0,ry0+RY+14*VIEW.DPR,9,dim,A(0.7),'center');
+  vtext('SCOPE',rx0,ry0+RY+14*VIEW.u,9,UI.secondary,A(0.8),'center');
 
   /* nav readout: nearest buoy + wreck range (shifts left when tune panel open) */
   const panelOpen=!document.getElementById('panel').classList.contains('hidden');
-  const navX=VIEW.W-20*VIEW.DPR-(panelOpen?252*VIEW.DPR:0);
+  const navX=VIEW.W-20*VIEW.u-(panelOpen?252*VIEW.u:0);
   let nearest=buoys[0],nd=1e9;
   for(const b of buoys){const d=vlen(vsub(b.pos,ship.pos));if(d<nd){nd=d;nearest=b;}}
   const wd=vlen(vsub(wreck.pos,ship.pos));
-  vtext('BUOY '+nearest.name+'  '+Math.round(nd)+'m',navX,20*VIEW.DPR,11,amber,A(0.8),'right');
-  vtext('WRECK  '+Math.round(wd)+'m',navX,36*VIEW.DPR,11,dim,A(0.8),'right');
+  vtext('BUOY '+nearest.name+'  '+Math.round(nd)+'m',navX,20*VIEW.u,11,amber,A(0.8),'right');
+  vtext('WRECK  '+Math.round(wd)+'m',navX,36*VIEW.u,11,UI.muted,A(0.8),'right');
 
   /* title block */
-  vtext('DEADWEIGHT // M1 FIRST KILL',20*VIEW.DPR,20*VIEW.DPR,11,dim,A(0.9));
-  vtext("POCKET K-7 'DRIFTWOOD'",20*VIEW.DPR,36*VIEW.DPR,10,dim,A(0.65));
+  vtext('DEADWEIGHT // M2 CONTRACTS',20*VIEW.u,20*VIEW.u,11,UI.secondary,A(0.95));
+  vtext("POCKET K-7 'DRIFTWOOD'",20*VIEW.u,36*VIEW.u,10,UI.muted,A(0.85));
 
   /* warnings */
   const blink=Math.sin(S.simT*6)>0?1:0.25;
   if(S.boundaryWarn)vtext('— SENSOR RANGE LIMIT · RETURN —',cx,VIEW.H*0.16,13,amber,A(0.95)*blink,'center');
-  if(ship.hull<30)vtext('HULL CRITICAL',cx,VIEW.H*0.20,13,red,A(0.95)*blink,'center');
+  if(ship.hull<hullMax()*0.3)vtext('HULL CRITICAL',cx,VIEW.H*0.20,13,red,A(0.95)*blink,'center');
+  /* extraction proximity cue — only once the bounty is resolved */
+  if(RUN.phase==='resolved'){
+    let nd=1e9,nb=null;
+    for(const b of buoys){const d=vlen(vsub(b.pos,ship.pos));if(d<nd){nd=d;nb=b;}}
+    const near=nd<260;
+    vtext((near?'IN RANGE · ':'')+'BUOY '+nb.name+'  '+Math.round(nd)+'m'+(near?'  — [J] EXTRACT':''),
+          cx,VIEW.H*0.24,11,near?green:amber,A(0.9),'center');
+  }
 
   /* AI bark line, typed */
   if(barkState.text){
@@ -1329,10 +2695,10 @@ function renderHUD(){
     const done=chars>=barkState.text.length;
     if(!done||barkState.t<barkState.text.length/45+4){
       const bf=(Math.random()<0.03)?0.5:1;
-      vtext('SYS> '+shown+(done?'':'_'),cx,VIEW.H-46*VIEW.DPR,12,cyan,A(0.9)*bf,'center');
+      vtext('SYS> '+shown+(done?'':'_'),cx,VIEW.H-46*VIEW.u,12,cyan,A(0.9)*bf,'center');
     }
   }
-  vtext('[T] TUNE   [H] HELP',cx,VIEW.H-24*VIEW.DPR,9,dim,A(0.55),'center');
+  vtext('[T] TUNE   [H] HELP   [B] BOARD',cx,VIEW.H-24*VIEW.u,10,UI.hint,A(0.8),'center');
   renderCombatHUD(A);
 }
 
@@ -1410,8 +2776,205 @@ document.getElementById('b_reset').addEventListener('click',()=>{
 
 document.getElementById('b_mute').addEventListener('click',toggleMute);
 
+/* ==================== board ==================== */
+/* M2: the contract board / hangar overlay. DOM, not canvas — this is a
+   menu you read, not a sensor picture.
+
+   Owns no game logic: it renders BOARD/RUN/WALLET and calls back into
+   main via setBoardActions(), which keeps the module graph acyclic
+   (board never imports main). */
+
+
+
+
+
+
+
+const actions = { launch: () => {}, continueRun: () => {} };
+function setBoardActions(a) { Object.assign(actions, a); }
+
+let selected = 0;
+
+const $ = (id) => document.getElementById(id);
+
+function boardVisible() {
+  const el = $('board');
+  return !!el && !el.classList.contains('hidden');
+}
+
+function showBoard() {
+  const el = $('board'); if (!el) return;
+  if (!BOARD.offers.length) generateBoard();
+  selected = 0;
+  el.classList.remove('hidden');
+  syncBoard();
+}
+
+function hideBoard() {
+  const el = $('board'); if (el) el.classList.add('hidden');
+}
+
+function selectOffer(i) {
+  if (i < 0 || i >= BOARD.offers.length) return;
+  selected = i;
+  syncBoard();
+}
+
+function moveSelection(d) {
+  if (!BOARD.offers.length) return;
+  selected = (selected + d + BOARD.offers.length) % BOARD.offers.length;
+  syncBoard();
+}
+
+function selectedContract() { return BOARD.offers[selected] || null; }
+
+function acceptSelected() {
+  const c = selectedContract();
+  if (!c) return null;
+  acceptContract(c);
+  syncBoard();
+  return c;
+}
+
+function launchSelected() {
+  const c = RUN.active || acceptSelected();
+  if (!c) return;
+  hideBoard();
+  actions.launch(c);
+}
+
+function tierPips(t) { return '◆'.repeat(t) + '◇'.repeat(Math.max(0, 3 - t)); }
+
+/* One offer card. The payout line is the decision: it shows exactly what
+   killing versus capturing is worth, so the loadout choice is informed. */
+function offerHTML(c, i) {
+  const sel = i === selected ? ' sel' : '';
+  const t = c.type;
+  const cap = t.canCapture
+    ? `<div class="pay"><span>CAPTURE</span><b class="grn">${c.capturePay} cr</b></div>`
+    : `<div class="pay"><span>CAPTURE</span><b class="dim">NOT POSSIBLE</b></div>`;
+  const killCls = t.killMul < 1 ? 'red' : 'amb';
+  return `<div class="offer${sel}" data-i="${i}">
+    <div class="oh">
+      <span class="cid">${c.id}</span>
+      <span class="ctype" style="color:${t.color}">${t.label}</span>
+      <span class="tier">${tierPips(c.tier)}</span>
+    </div>
+    <div class="cname">${c.callsign}</div>
+    <div class="cpocket">${c.pocket}${c.mod.label ? ' · <span class="amb">' + c.mod.label + '</span>' : ''}</div>
+    <div class="crule">${t.rule}</div>
+    <div class="pays">
+      <div class="pay"><span>KILL</span><b class="${killCls}">${c.killPay} cr</b></div>
+      ${cap}
+    </div>
+    <div class="cmeta">ESCORTS ${c.escorts} · HULL ${c.hull}${c.mod.desc ? ' · ' + c.mod.desc : ''}</div>
+    <div class="chint">${t.hint}</div>
+  </div>`;
+}
+
+function upgradeHTML(key) {
+  const u = UPGRADES[key], lvl = owned[key], cost = upgradeCost(key);
+  const maxed = lvl >= u.max;
+  const afford = canBuy(key);
+  const pips = '■'.repeat(lvl) + '□'.repeat(u.max - lvl);
+  return `<div class="upg${maxed ? ' maxed' : afford ? ' afford' : ''}" data-u="${key}">
+    <div class="uh"><span>${u.name}</span><span class="pips">${pips}</span></div>
+    <div class="ud">${u.desc}</div>
+    <div class="ub">${maxed ? 'MAX' : cost + ' cr'}</div>
+  </div>`;
+}
+
+function syncBoard() {
+  const el = $('board'); if (!el) return;
+  const offers = $('b_offers');
+  if (offers) {
+    offers.innerHTML = BOARD.offers.map(offerHTML).join('');
+    offers.querySelectorAll('.offer').forEach(card => {
+      card.addEventListener('click', () => selectOffer(Number(card.dataset.i)));
+      card.addEventListener('dblclick', () => { selectOffer(Number(card.dataset.i)); launchSelected(); });
+    });
+  }
+  const ups = $('b_upgrades');
+  if (ups) {
+    ups.innerHTML = Object.keys(UPGRADES).map(upgradeHTML).join('');
+    ups.querySelectorAll('.upg').forEach(row => {
+      row.addEventListener('click', () => { buyUpgrade(row.dataset.u); syncBoard(); });
+    });
+  }
+  const bank = $('b_bank'); if (bank) bank.textContent = WALLET.salvage + ' cr';
+  const haul = $('b_haul');
+  if (haul) {
+    haul.textContent = WALLET.haul + ' cr';
+    haul.className = WALLET.haul > 0 ? 'amb' : 'dim';
+  }
+  const stats = $('b_stats');
+  if (stats) stats.textContent = `RUNS ${WALLET.runs} · EJECTS ${WALLET.ejects} · LOST ${WALLET.lost} cr`;
+
+  const lien = $('b_lien');
+  if (lien) {
+    const t = LIEN_TIERS[LIEN.tier];
+    const owed = Math.max(0, LIEN.principal - LIEN.paid);
+    const clear = owed <= 0;
+    lien.innerHTML = `<span class="lholder">${LIEN.holder}</span>`
+      + `<span class="ltag">${LIEN.tagline}</span>`
+      + `<span class="lbal">ACCT ${LIEN.acct} · BALANCE ${owed} cr · <b class="${clear ? 'grn' : (LIEN.tier ? 'amb' : 'grn')}">${clear ? 'TITLE CLEAR' : t.label}</b></span>`
+      + (clear ? '' : `<span class="ldiv">${t.division}</span>`);
+  }
+  const saved = $('b_saved');
+  if (saved) {
+    saved.textContent = SAVE.available
+      ? (SAVE.lastLoad === 'loaded' ? 'CAREER RESTORED' : 'CAREER SAVED')
+      : 'STORAGE UNAVAILABLE — SESSION ONLY';
+    saved.className = SAVE.available ? 'dim' : 'amb';
+  }
+
+  // loadout selection mirrors the in-flight gun
+  el.querySelectorAll('.lo').forEach(o => o.classList.toggle('sel', o.dataset.gun === S.loadout));
+
+  const c = RUN.active || selectedContract();
+  const loadHint = $('b_loadhint');
+  if (loadHint && c) {
+    loadHint.textContent = c.type.hint;
+    loadHint.style.color = c.type.color;
+  }
+  const btn = $('b_launch');
+  if (btn) btn.textContent = RUN.active && RUN.phase === 'resolved' ? 'EXTRACT' : 'ACCEPT & JUMP';
+
+  const result = $('b_result');
+  if (result) {
+    if (RUN.message && RUN.phase !== 'inflight' && RUN.phase !== 'board') {
+      result.textContent = RUN.message;
+      result.classList.remove('hidden');
+      result.className = RUN.phase === 'ejected' ? 'red' : 'grn';
+    } else {
+      result.classList.add('hidden');
+    }
+  }
+}
+
+function bindBoard() {
+  const launch = $('b_launch');
+  if (launch) launch.addEventListener('click', () => {
+    if (RUN.phase === 'resolved') { actions.continueRun(); return; }
+    launchSelected();
+  });
+  const reroll = $('b_reroll');
+  if (reroll) reroll.addEventListener('click', () => { generateBoard(); selected = 0; syncBoard(); });
+  const back = $('b_back');
+  if (back) back.addEventListener('click', () => { returnToBoard(); syncBoard(); });
+}
+
 /* ==================== main ==================== */
 /* Bootstrap: engage, reset, flight update, main loop, debug hooks. */
+
+
+
+
+
+
+
+
+
 
 
 
@@ -1437,6 +3000,21 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyF'&&S.state==='play')C.firing=true;
   if(e.code==='Tab'&&S.state==='play')cycleTarget();
   if(e.code==='KeyG'&&S.state==='play')swapGun();
+  if(e.code==='KeyX'&&S.state==='play')releaseTow();
+  if(S.state==='play'){
+    if(e.code==='Digit1')addPip('guns');
+    if(e.code==='Digit2')addPip('shields');
+    if(e.code==='Digit3')addPip('engines');
+    if(e.code==='Digit0')balancePips();
+    if(e.code==='KeyJ')tryExtract();
+    if(e.code==='KeyB'&&RUN.phase!=='inflight')openBoard();
+  }
+  if(boardVisible()){
+    if(e.code==='ArrowDown'||e.code==='KeyS')moveSelection(1);
+    if(e.code==='ArrowUp'||e.code==='KeyW')moveSelection(-1);
+    if(e.code==='Enter')launchSelected();
+    if(e.code==='Escape'&&RUN.phase==='inflight')hideBoard();
+  }
   if(S.state==='boot')S.bootT=Math.max(S.bootT,2.3);
 });
 
@@ -1457,6 +3035,31 @@ window.addEventListener('blur',()=>{C.firing=false;for(const k in keys)keys[k]=f
 
 document.getElementById('engage').addEventListener('click',engage);
 
+/* Load the career before the board renders, so bank/upgrades are correct on
+   the first frame. Fail-soft: a blocked or corrupt save starts a fresh
+   career rather than throwing. */
+saveAvailable();
+loadCareer();
+if(SAVE.lastLoad==='loaded')
+  bark('Career restored. '+WALLET.salvage+' cr banked. The lien remembers.','restore',0);
+else if(SAVE.lastLoad==='corrupt')
+  bark('Career record unreadable. Starting a fresh ledger. Regrettable.','badsave',0);
+else if(SAVE.lastLoad==='blocked')
+  bark('Storage unavailable. This career will not survive the session.','nosave',0);
+/* Meridian speaks on boot when the account is not current. Relentlessly
+   professional: the division owns the file, the tone never changes. */
+if(LIEN.tier>0){
+  const t=LIEN_TIERS[LIEN.tier];
+  setTimeoutSafe(()=>bark(t.division+': '+t.voice,'meridian',0),2600);
+}
+
+setBootHandler(()=>{ openBoard(); });
+setBoardActions({
+  launch:(c)=>jumpIn(c),
+  continueRun:()=>{ extract(); returnToBoard(); syncBoard(); },
+});
+bindBoard();
+
 document.getElementById('help').addEventListener('click',()=>toggleHelp(false));
 
 function engage(){
@@ -1465,10 +3068,72 @@ function engage(){
   S.state='boot'; S.bootT=0; initAudio(); canvas.focus();
 }
 
+/* ---- M2 run lifecycle ---- */
+
+function openBoard(){
+  if(RUN.phase==='inflight')return;      // no board mid-fight
+  /* Keep the resolved/extracted/ejected phase so the result banner survives;
+     accepting a new contract is what actually clears the run. */
+  if(!BOARD.offers.length)generateBoard();
+  showBoard();
+}
+
+/* Jump in: build the authored pocket, reset the hold, keep bank + upgrades. */
+function jumpIn(c){
+  const contract=c||RUN.active;
+  if(!contract)return;
+  resetRun();
+  ship.pos=V(0,0,-420); ship.q=Q(); ship.vel=V(); ship.w=V();
+  ship.throttle=0.5; ship.speed=0; ship.cap=1; ship.hull=hullMax(); ship.strafe=0;
+  resetClamp();
+  spawnContract(contract);
+  S.state='play'; S.playT=2; S.glitchT=0.5;
+  hideBoard(); canvas.focus();
+  bark('Jump complete. '+contract.callsign+' is on scope. '+contract.type.hint,'jump',0);
+}
+
+/* Extraction is only allowed once the bounty is resolved, and only near a
+   nav buoy — you have to actually fly the tow home. */
+const EXTRACT_RANGE=260;
+
+function nearestBuoy(){
+  let best=null,bd=1e9;
+  for(const b of buoys){const d=vlen(vsub(b.pos,ship.pos));if(d<bd){bd=d;best=b;}}
+  return {buoy:best,dist:bd};
+}
+
+function canExtract(){
+  return RUN.phase==='resolved'&&nearestBuoy().dist<EXTRACT_RANGE;
+}
+
+function tryExtract(){
+  if(RUN.phase!=='resolved')return false;
+  if(!canExtract()){
+    bark(BARKS.extractPrompt,'extractHint',8);
+    return false;
+  }
+  extract();
+  S.state='play';
+  openBoard();
+  return true;
+}
+
+/* Hull zero: eject. Lose the haul, keep upgrades and banked salvage. */
+function doEject(){
+  failRun();
+  releaseTow();
+  ship.hull=hullMax()*0.55; ship.vel=V(); ship.speed=0; ship.cap=1;
+  ship.pos=V(0,0,-420); ship.q=Q();
+  S.glitchT=1.4; S.shake=18;
+  resetClamp();
+  enemies.length=0; shots.length=0;
+  openBoard();
+}
+
 function resetShip(){
   ship.pos=V(0,0,-420); ship.q=Q(); ship.vel=V(); ship.w=V();
-  ship.throttle=0.5; ship.speed=0; ship.cap=1; ship.hull=100; ship.strafe=0;
-  resetCombat();
+  ship.throttle=0.5; ship.speed=0; ship.cap=1; ship.hull=hullMax(); ship.strafe=0;
+  resetCombat(); resetClamp();
   bark('Reset. The lien survives everything.');
 }
 
@@ -1496,19 +3161,23 @@ function update(dt){
   if(keys.KeyW)ship.throttle=clamp(ship.throttle+dt*0.7,0,1);
   if(keys.KeyS)ship.throttle=clamp(ship.throttle-dt*0.7,0,1);
   const wantBoost=!!keys.ShiftLeft||!!keys.ShiftRight;
-  if(ship.boosting&&(!wantBoost||ship.cap<=0))ship.boosting=false;
-  if(!ship.boosting&&wantBoost&&ship.cap>0.08){ship.boosting=true;bark(BARKS.boost,'boost',14);}
-  if(ship.boosting)ship.cap=clamp(ship.cap-dt/3,0,1);
-  else ship.cap=clamp(ship.cap+dt/6,0,1);
+  const pm=powerMods(), um=upgradeMods();
+  const capMax=um.boostCap;
+  if(ship.boosting&&(!wantBoost||ship.cap<=0||!towPenalty().boost))ship.boosting=false;
+  if(!ship.boosting&&wantBoost&&ship.cap>0.08&&towPenalty().boost){ship.boosting=true;bark(BARKS.boost,'boost',14);}
+  else if(wantBoost&&!towPenalty().boost)bark(BARKS.towHint,'towHint',12);
+  if(ship.boosting)ship.cap=clamp(ship.cap-dt/3,0,capMax);
+  else ship.cap=clamp(ship.cap+dt/6,0,capMax);
   const braking=!!keys.Space;
-  let target=ship.boosting?BOOSTSPD:ship.throttle*MAXSPD;
+  const tow=towPenalty();
+  let target=(ship.boosting?BOOSTSPD:ship.throttle*MAXSPD)*tow.speed*pm.speed;
   if(braking)target=0;
   const rate=target>ship.speed?(ship.boosting?BOOST_ACCEL:ACCEL):(braking?BRAKE:DECEL);
   ship.speed+=clamp(target-ship.speed,-rate*dt,rate*dt);
 
   /* angular command: stick * max rate * corner-speed authority */
   const tf=turnFactor(ship.speed);
-  const maxR=params.turnRate*Math.PI/180;
+  const maxR=params.turnRate*Math.PI/180*tow.turn*pm.turn;
   const cmd=V(ship.stick.y*maxR*tf, ship.stick.x*maxR*0.8*tf,
               ((keys.KeyA?1:0)-(keys.KeyD?1:0))*maxR*1.15);
   const resp=1-Math.exp(-10*dt);
@@ -1549,7 +3218,8 @@ function update(dt){
         ship.vel=vsub(ship.vel,vscale(n,vn*1.35));
         const impact=-vn;
         if(impact>6){
-          ship.hull=clamp(ship.hull-Math.max(4,impact*0.55),0,100);
+          noteHit(center,'crash',Math.min(2.5,impact/18));
+          ship.hull=clamp(ship.hull-Math.max(4,impact*0.55)*pm.resist,0,hullMax());
           ship.lastHit=S.simT; S.glitchT=Math.max(S.glitchT,0.22); S.shake=Math.min(S.shake+impact*0.12,14);
           thud(); hitSomething=true;
         }
@@ -1560,16 +3230,22 @@ function update(dt){
   for(const c of wreck.colliders)collide(vadd(wreck.pos,c.off),c.r);
   if(hitSomething)bark(BARKS.hit[Math.floor(Math.random()*BARKS.hit.length)],'hit',5);
   if(ship.hull<=0){
-    ship.hull=55; S.glitchT=1.1; S.shake=16;
+    /* Under a contract, hull zero is a real eject: the hold is lost.
+       In practice mode it stays the forgiving M1 reboot. */
+    if(RUN.active&&(RUN.phase==='inflight'||RUN.phase==='resolved')){
+      doEject();
+      return;
+    }
+    ship.hull=hullMax()*0.55; S.glitchT=1.1; S.shake=16;
     bark(BARKS.reboot);
   }
-  if(ship.hull<30)bark(BARKS.hull,'hull',20);
+  if(ship.hull<hullMax()*0.3)bark(BARKS.hull,'hull',20);
   if(vlen(vsub(ship.pos,wreck.pos))<220)bark(BARKS.wreck,'wreck',45);
   if(S.simT>barkState.idleAt){
     barkState.idleAt=S.simT+rand(26,44);
     if(barkState.t>6)bark(BARKS.idle[Math.floor(Math.random()*BARKS.idle.length)]);
   }
-  if(S.simT-ship.lastHit>5)ship.hull=clamp(ship.hull+2*dt,0,100);
+  if(S.simT-ship.lastHit>5)ship.hull=clamp(ship.hull+2*dt*pm.regen,0,hullMax());
 
   /* rock tumble */
   for(const rk of rocks)qint(rk.q,rk.spin,dt);
@@ -1584,6 +3260,10 @@ function update(dt){
   }
 
   updateCombat(dt);
+  updateClamp(dt,!!keys.KeyC);
+  updateHits(dt);
+  if(RUN.phase==='resolved')bark(BARKS.extractPrompt,'extractPrompt',18);
+  if(WALLET.haul>0&&ship.hull<hullMax()*0.35)bark(BARKS.needExtract,'needExtract',22);
 
   S.glitchT=Math.max(0,S.glitchT-dt);
   S.shake*=Math.exp(-6*dt);
@@ -1599,6 +3279,7 @@ function render(dt){
 
   if(S.state==='engage'){renderEngageBackdrop();return;}
   if(S.state==='boot'){renderBoot(dt);return;}
+  if(S.state==='board'){renderEngageBackdrop();return;}
 
   VIEW.camB=basis();
   VIEW.camPos=ship.pos;
@@ -1690,7 +3371,7 @@ function render(dt){
 
   renderCombat();
   renderCockpit();
-  renderHUD();
+  if(S.state!=='board')renderHUD();
 
   /* vignette */
   ctx.globalCompositeOperation='source-over';
@@ -1740,6 +3421,17 @@ window.__dw={
   enemies,shots,debris,HULLS,WEAPONS,
   spawnDart,killDart,resetCombat,cycleTarget,swapGun,leadTime,segSphere,enginePos,
   rcsLimit,rcsLocked,steerToward,qrot,
+  CLAMP,CLAMP_RANGE,CLAMP_SPEED,CLAMP_TIME,TOW_DIST,clampInfo,clampTime,releaseTow,resetClamp,towPenalty,towing,updateClamp,
+  POWER,PIP_MAX,PIP_TOTAL,SYSTEMS,addPip,balancePips,resetPower,powerMods,
+  WALLET,UPGRADES,owned,upgradeCost,canBuy,buyUpgrade,earn,bankHaul,ejectPenalty,upgradeMods,hullMax,resetEconomy,resetRun,
+  BOARD,RUN,CONTRACT_TYPES,makeContract,generateBoard,acceptContract,contractType,captureAllowed,inFlight,
+  resolveBounty,creditSalvage,extract,failRun,returnToBoard,resetContracts,
+  CLASSES,spawnEnemy,spawnContract,C,
+  jumpIn,openBoard,tryExtract,canExtract,doEject,nearestBuoy,EXTRACT_RANGE,
+  showBoard,hideBoard,boardVisible,selectOffer,moveSelection,selectedContract,acceptSelected,launchSelected,syncBoard,
+  HITS,noteHit,updateHits,resetHits,renderHits,DAMAGE_KINDS,HIT_LIFE,MERGE_DEG,
+  LIEN,LIEN_TIERS,SAVE,SAVE_KEY,saveCareer,loadCareer,serialize,applySave,wipeCareer,careerSummary,saveAvailable,persist,
+  contactRows,UI,VIEW,renderHUD,I,buckets,renderLienStamp,
   get state(){return S.state;},
   get kills(){return C.kills;},
   get disabledCount(){return C.disabledCount;},

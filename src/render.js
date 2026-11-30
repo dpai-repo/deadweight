@@ -1,14 +1,20 @@
 /* Canvas 2D vector pipeline: projection, clipping, glow buckets, solids, scene. */
 
 import { V, clamp, qrot, vadd, vdot, vlen, vnorm, vscale, vsub } from './math.js';
-import { BARKS, WEAPONS } from './config.js';
+import { BARKS, UI, WEAPONS } from './config.js';
 import { S, params, ship } from './state.js';
 import { bark } from './barks.js';
 import { debris, enemies, enginePos, resetCombat, shots } from './combat.js';
+import { LIEN, LIEN_TIERS } from './save.js';
 
 export const VIEW = {
   W:1280, H:720, DPR:1, focal:500, vignette:null,
-  camB:null, camPos:null, shX:0, shY:0,
+  camB:null, camPos:null, shX:0, shY:0, u:1,
+  /* Unified UI scale. Canvas HUD and DOM overlays both read this so the
+     contract board and the reticle grow together from 720p to 4K.
+     Note it is derived from CSS height, not device pixels — otherwise a
+     retina laptop would double-scale text that DPR already handles. */
+  scale:1, uiScale:1,
 };
 
 export const canvas=document.getElementById('game');
@@ -19,6 +25,17 @@ export function resize(){
   VIEW.DPR=Math.min(window.devicePixelRatio||1,1.75);
   VIEW.W=Math.floor(window.innerWidth*VIEW.DPR); VIEW.H=Math.floor(window.innerHeight*VIEW.DPR);
   canvas.width=VIEW.W; canvas.height=VIEW.H;
+  /* Scale from CSS pixels so DPR and uiScale stay independent: DPR handles
+     crispness, uiScale handles layout size. */
+  const cssH=window.innerHeight||720;
+  VIEW.scale=Math.max(0.75,Math.min(2.2,cssH/900));
+  VIEW.uiScale=VIEW.scale;
+  /* u = the HUD layout unit. Every HUD offset/radius/line width is expressed
+     in u so one factor moves the whole overlay; DPR alone keeps the world
+     projection crisp without inflating the UI on retina. */
+  VIEW.u=VIEW.DPR*VIEW.scale;
+  if(typeof document!=='undefined'&&document.documentElement&&document.documentElement.style)
+    document.documentElement.style.setProperty('--ui-scale',String(VIEW.scale));
   VIEW.vignette=ctx.createRadialGradient(VIEW.W/2,VIEW.H/2,Math.min(VIEW.W,VIEW.H)*0.38,VIEW.W/2,VIEW.H/2,Math.max(VIEW.W,VIEW.H)*0.72);
   VIEW.vignette.addColorStop(0,'rgba(0,0,0,0)'); VIEW.vignette.addColorStop(1,'rgba(0,0,0,0.55)');
 }
@@ -29,13 +46,20 @@ export function renderCombat(){
   for(const e of enemies){
     const d=vlen(vsub(e.pos,ship.pos));
     if(d>2400)continue;
-    const dis=e.state==='disabled';
-    const col=e.flash>0?'#ffffff':(dis?'#6f7f8a':'#ff8c3a');
-    const alpha=dis?0.6:0.95;
+    const dis=e.state==='disabled', tow=e.state==='towed';
+    /* colour is the class system; a bounty gets a white core so the mark
+       reads before the name tag does */
+    const base=e.bounty?'#e8f6ff':(e.cls?e.cls.color:'#ff8c3a');
+    const col=e.flash>0?'#ffffff':(tow?'#7dffa8':(dis?'#6f7f8a':base));
+    const alpha=(dis||tow)?0.6:0.95;
+    if(tow){
+      // tow line from our nose to the hulk
+      seg3(vadd(ship.pos,vscale(VIEW.camB.f,6)),e.pos,'#7dffa8',1.2,0.5);
+    }
     if(params.solid)drawSolid(e,e.pos,e.r,col,'#050302',1.2,alpha,e.q);
     else drawWire(e,e.pos,e.r,col,1.2,alpha,e.q);
-    /* engine glow: a live thruster tick, dark when disabled */
-    if(!dis){
+    /* engine glow: a live thruster tick, dark when disabled or towed */
+    if(!dis&&!tow){
       const ep=enginePos(e), c=toCam(ep);
       if(c.z>NEAR){
         const p=proj(c), s=2.5*VIEW.DPR;
@@ -89,6 +113,13 @@ export function bucketSeg(x1,y1,x2,y2,color,w,a){
   b.segs.push(x1,y1,x2,y2);
 }
 
+/* HUD strokes scale with the UI unit; world wireframe stays on DPR so the
+   scene's line weight is a rendering choice, not a layout one. Same bucket,
+   so HUD and world segments still batch and glow identically. */
+export function hudSeg(x1,y1,x2,y2,color,w,a){
+  bucketSeg(x1,y1,x2,y2,color,w*(VIEW.scale||1),a);
+}
+
 export function flushBuckets(){
   ctx.globalCompositeOperation='lighter';
   ctx.lineCap='round';
@@ -104,12 +135,13 @@ export function flushBuckets(){
   ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
 }
 
-export function vtext(str,x,y,size,color,alpha,align){
+export function vtext(str,x,y,size,color,alpha,align,weight){
   if(alpha<=0.01)return;
-  ctx.font=(size*VIEW.DPR)+'px ui-monospace,Menlo,Consolas,monospace';
+  const px=Math.max(1,Math.round(size*(VIEW.u||VIEW.DPR)));
+  ctx.font=(weight?weight+' ':'')+px+'px ui-monospace,Menlo,Consolas,monospace';
   ctx.textAlign=align||'left'; ctx.textBaseline='middle';
   ctx.globalAlpha=alpha; ctx.fillStyle=color;
-  ctx.shadowColor=color; ctx.shadowBlur=7*VIEW.DPR;
+  ctx.shadowColor=color; ctx.shadowBlur=7*(VIEW.u||VIEW.DPR);
   ctx.fillText(str,x,y);
   ctx.shadowBlur=0; ctx.globalAlpha=1;
 }
@@ -174,6 +206,30 @@ export function renderCockpit(){
   // dash detail: rivets / seams
   S(0.40,0.92,0.60,0.92,c,1,0.4); S(0.42,0.955,0.58,0.955,c,1,0.3);
   flushBuckets();
+  renderLienStamp(X,Y,S);
+}
+
+/* The lienholder's stamp: a riveted plate on the dash, diegetic proof the
+   hull is financed. At CURRENT it is wallpaper-dim; each escalation makes
+   it louder, and Special Assets turns it red. Paying the lien off flips it
+   to TITLE CLEAR — the one moment Meridian's plate says something you own. */
+export function renderLienStamp(X,Y,S){
+  const t=LIEN_TIERS[LIEN.tier];
+  const clear=LIEN.paid>=LIEN.principal;
+  const col=clear?UI.green:(LIEN.tier>=3?UI.threat:(LIEN.tier>=1?UI.amber:UI.muted));
+  const a=clear?0.9:(0.32+LIEN.tier*0.16);
+  const x0=0.205,x1=0.365,y0=0.902,y1=0.972;
+  // plate frame + rivets
+  S(x0,y0,x1,y0,col,1,a*0.8); S(x0,y1,x1,y1,col,1,a*0.8);
+  S(x0,y0,x0,y1,col,1,a*0.8); S(x1,y0,x1,y1,col,1,a*0.8);
+  S(x0+0.006,y0+0.008,x0+0.010,y0+0.008,col,1,a); S(x1-0.010,y0+0.008,x1-0.006,y0+0.008,col,1,a);
+  flushBuckets();
+  const tx=X(x0+0.012), w=7.5;
+  vtext(clear?'TITLE CLEAR':LIEN.holder,tx,Y(y0+0.018),w,col,a,'left','bold');
+  vtext(clear?'NO LIEN RECORDED · ACCT '+LIEN.acct
+             :t.stamp+' · ACCT '+LIEN.acct,tx,Y(y0+0.040),w-1,col,a*0.9);
+  if(!clear&&LIEN.tier>0)
+    vtext(t.division,tx,Y(y0+0.058),w-1.5,col,a*0.75);
 }
 
 export function renderEngageBackdrop(){
@@ -217,8 +273,16 @@ export function renderBoot(dt){
   bucketSeg(VIEW.W/2-bw/2,VIEW.H*0.62,VIEW.W/2-bw/2+bw*p,VIEW.H*0.62,'#59e6ff',2,0.9);
   flushBuckets();
   if(S.bootT>=2.3){
-    S.state='play'; S.playT=0;
+    /* M2: boot lands on the contract board, not straight into a fight.
+       The pocket is populated as a live backdrop; the sim stays frozen
+       until a contract is accepted and you jump. */
+    S.state='board'; S.playT=0;
     resetCombat();
     bark(BARKS.boot);
+    if(typeof onBootDone==='function')onBootDone();
   }
 }
+
+/* main registers this so render never has to import the board module. */
+export let onBootDone=null;
+export function setBootHandler(fn){onBootDone=fn;}

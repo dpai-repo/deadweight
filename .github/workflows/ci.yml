@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'm*-*']
   pull_request:
 
 jobs:
@@ -25,6 +25,12 @@ jobs:
             echo "::error::index.html is stale. Run 'node build.mjs' and commit the result."
             exit 1
           fi
+
+      - name: Module import graph is sound
+        run: node tools/check-imports.mjs
+
+      - name: Deploy script syntax
+        run: bash -n deploy.sh
 
       - name: Test built bundle
         run: node smoke.mjs

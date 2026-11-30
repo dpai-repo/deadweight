@@ -175,6 +175,42 @@ drops with rolled quality if captured alive; generic salvage if dead.
 Random loot tables live on derelicts/crates, not on aces — aces feel
 authored, not slot-machine.
 
+## 5b. M2 balance probe
+
+`node tools/probe-contracts.mjs` — an aim-bot flies generated contracts at each
+risk tier. Kill lines fire bolts at the lead pip; capture lines disable escorts
+with ion first, then close proportionally to a 30m station, brake to match, and
+hold the clamp.
+
+| Tier | Contract | Line | Outcome | Payout | Hull min |
+|---|---|---|---|---|---|
+| 1 | DEAD OR ALIVE | bolts / kill | killed | 450 | 100 |
+| 1 | DEAD OR ALIVE | ion / capture | **captured** | **900** | 72 |
+| 1 | WANTED ALIVE | bolts / kill | killed | **113** | 100 |
+| 1 | WANTED ALIVE | ion / capture | **captured** | **1170** | 100 |
+| 2 | DEAD OR ALIVE | bolts / kill | killed | 800 | 100 |
+| 2 | DEAD OR ALIVE | ion / capture | **captured** | **1980** | 58 |
+| 2 | WANTED ALIVE | bolts / kill | killed | **248** | 100 |
+| 2 | WANTED ALIVE | ion / capture | **captured** | **2080** | 65 |
+| 3 | DEAD OR ALIVE | bolts / kill | killed | 1290 | 79 |
+| 3 | DEAD OR ALIVE | ion / capture | **captured** | **2000** | 58 |
+| 3 | WANTED ALIVE | bolts / kill | killed | **250** | 100 |
+| 3 | WANTED ALIVE | ion / capture | **captured** | **2600** | 58 |
+
+**Reads as designed.** Capture pays ~2× and costs hull the kill line never
+loses; WANTED ALIVE punished with bolts pays a quarter of the capture fee.
+First kill lands in 2.5–3.3s, so the kill line stays fast and clean.
+
+Two real bugs surfaced while building this probe:
+
+1. **The disabled bounty despawned.** M1's 22s deferred-recovery timer deleted
+   drifting hulks to keep the practice pocket flowing. Applied to a contract
+   bounty it silently made the run unresolvable. Bounties are now exempt;
+   practice hulks still recover. Locked by a regression test.
+2. **The ring platform chased its anchor.** A 26 u/s turret cannot shadow a
+   100 u/s bounty. Area denial now holds a *point* — the bubble you must enter
+   to clamp and can leave if you'd rather not.
+
 ## 6. Core loop
 
 1. **Contract board** — 2–3 offers: target, payout, risk tier, modifier
@@ -235,19 +271,197 @@ modifier hooks; HUD theme as palette/frame config. Additive later.
   whoosh, square-blip lasers, filtered-noise + sine-drop impacts,
   detuned boot chime. Zero assets.
 
+## 9b. HUD readability pass (built, 326/326 tests)
+
+Implemented alongside the M2 playtest; brief values were treated as
+suggestions and tuned against the actual background.
+
+- **Resolution scaling.** `VIEW.scale = clamp(innerHeight/900, 0.75, 2.2)`,
+  synced to CSS `--ui-scale` on resize. Canvas text/reticle/margins scale
+  via `VIEW.u = DPR × scale`; `hudSeg()` scales HUD stroke widths
+  (`max(1, w×scale)`) while world strokes stay DPR-only. DOM overlays are
+  all `rem` on `html{font-size:calc(16px × var(--ui-scale))}` — canvas and
+  DOM scale identically. Scale comes from CSS height, **not** `VIEW.H`
+  (device pixels would double-scale on retina).
+- **Phosphor contrast hierarchy** vs `#050709`, all ratios measured and
+  asserted in tests: primary `#e6f4f8` (17.9:1), secondary `#94aab5`
+  (8.3:1), sublabel `#8ba3b0` (7.7:1), hint `#6e8694` (5.3:1), **muted
+  floor `#6b8290` (5.0:1)** — the brief's `#647a87` measured 4.49:1
+  against the real background (it was AA only vs pure black) and was
+  rejected. Structural `#1e3a4a` is for lines/tracks only, never text.
+  Threat `#ff4d4d` / impact `#ff9e2c`.
+- **Directional damage indicators** (`src/damage.js`). Attacker vector
+  walked back along shot velocity, projected into the **body frame**
+  (basis r/u/f), screen angle `atan2(-ly, lx)`; hits from behind draw at
+  1.10× radius with an inner tick instead of flipping ambiguously.
+  Curved chevron on the reticle ring at `110 × VIEW.u`; kinetic
+  crimson/amber, ion cyan/violet pulsing at 34 rad/s, crashes crimson.
+  0.65s linear fade; hits within 15° merge (+0.35 strength, cap 2.5);
+  max 12 arcs. Zero-distance hits ignored.
+- **CONTACTS roster** — upper-left under KILLS/DISABLED/CAPTURED.
+  `[INDEX] CALLSIGN · DIST · STATE` rows; selected row gets `▶`, primary
+  text and a `rgba(56,189,248,0.14)` fill; badges: cyan DISABLED, muted
+  DEAD ONLY, crimson when firing on you, plus BOUNTY/TOWED tags.
+  **Row order is TAB traversal order** (same sort), so the number you
+  read is the number of TABs away.
+- **Targeted polish.** Splash decluttered — secondary binds (pips, J,
+  B, T, R/M/H) live in the `[H]` overlay. Unallocated power pips are
+  filled `#263844` with `#4e6e82` stroke (visible, not holes). Weapon
+  title bold ~1.15rem, sublabel `#8ba3b0`, heat track `#385060` visible
+  at 0%. Hotkey reminder ≥ `11px × scale` in `#6e8694`.
+
+## 9c. Career persistence (built)
+
+`src/save.js`, key `deadweight.career.v1`, version 1. Persists BANK
+(salvage/lifetime/lost/ejects/runs), owned upgrades, lien state and
+prefs — **never `WALLET.haul`**: an unextracted haul dies with the run,
+closing the browser can't launder it. Written on every buy/bank/eject.
+All loaded numbers are clamped (`num()`: NaN→0, negatives→0, upgrade
+levels→max); corrupt/version-mismatched/blocked storage degrades to a
+fresh career with a status line on the board (CAREER RESTORED / SAVED /
+STORAGE UNAVAILABLE). The board shows the lien holder, balance and
+delinquency tier so the debt is always visible.
+
+## 9d. The lien arc — Meridian Acceptance Corporation
+
+**MERIDIAN ACCEPTANCE CORPORATION** — "Your future, secured." — financed
+the starter tug at 12,000cr principal, ACCT DW-0001. The lender is an
+institution, not a villain: four divisions own the account as it
+escalates. The letterhead changes; the tone never does.
+
+| Tier | Division | Cockpit stamp |
+|---|---|---|
+| CURRENT | Meridian Acceptance Corp (origination) | LIEN RECORDED |
+| LATE | Meridian Accounts Division | NOTICE ISSUED |
+| DELINQUENT | Meridian Asset Recovery | RECOVERY PENDING |
+| RECOVERY | Meridian Asset Recovery (escalated) | RECOVERY AUTHORIZED |
+| REPOSSESSION | Meridian Special Assets | SPECIAL ASSETS REFERRAL |
+
+**Built now:** the rename, the tier table with division/stamp/voice
+strings, the diegetic cockpit stamp (a riveted plate on the dash, dim
+at CURRENT, louder each tier, red under Special Assets, green TITLE
+CLEAR on payoff), the division line on the contract board, and a
+tier-aware Meridian comms bark on boot when the account is not current.
+Tests assert the division escalation and the comms style rules.
+
+### Communications style (binding for every Meridian string)
+
+1. **Never angry, never emotional.** Threats are stated as procedures
+   that will occur, never as intent. No exclamation points — Pell is
+   the sole exception.
+2. **Passive voice for harm, active voice for benefits.** "Your balance
+   has been adjusted" vs. "We are pleased to credit your account."
+3. **Euphemism dictionary:** repossession → "asset return"; repo squad →
+   "field specialist"; taking your haul → "recovering company property";
+   penalty → "adjustment"; hunting you → "visiting your operating area."
+4. **Everything carries a reference number.** ACCT DW-0001 recurs like
+   a collections caller ID.
+5. **Gratitude scales with hostility.** The worse the news, the warmer
+   the sign-off. "Thank you for your continued partnership" appears
+   after they take your haul.
+
+### The three agents (M3, shares machinery with bounty aces)
+
+- **Pell — Asset Recovery.** Cheerful, relentlessly polite; treats
+  repossession as customer service. The only exclamation points in the
+  corporate corpus. *"Hi there! Pell, Meridian Asset Recovery. Lovely
+  flying today. I'll need the hull, the haul, and — if it's not too much
+  trouble — your cooperation. Two of those are optional."* Standard
+  repo-squad lead; flies a tug like yours — you're being repo'd by your
+  own ship.
+- **Voss — Special Assets.** Cold, procedural. Uses your account number,
+  never your name. Reads clause numbers aloud mid-combat. *"Account
+  four-four-seven-one. Clause nine permits recovery at any coordinate.
+  You were notified. This concludes the notification."* The
+  repossession-tier ace: faster hull, ion-platform escort.
+- **Ketter — Asset Recovery, veteran.** The only one who talks like a
+  person. Twenty-two years of this; respects clean flying, quietly bends
+  rules. *"You fly clean, I write 'asset surrendered voluntarily.' You
+  run, I write the other word. Your call, kid."* Handler for the
+  Associate program and the natural first named recovery encounter —
+  dangerous, but leaves you an out, teaching the fairness rules
+  in-fiction.
+
+### Repo squads (design, not yet built)
+
+May intervene in *normal contracts* when the player's haul is worth more
+to them than the contract pays — the debt follows you into work.
+
+- **Ion = charge, not health.** `ION` charge 0→1; SHD pips bleed it;
+  full charge stalls the thrusters (momentum kept, RCS obeys the
+  existing per-hull interlock), ENG pips shorten the reboot. **Stun-lock
+  is the failure mode to design against:** post-reboot immunity window,
+  diminishing charge on repeat hits, cap on simultaneous ion platforms.
+- Repo tug ~105 u/s: clean (120) escapes, stock tow (84) gets caught,
+  max-winch (102) barely loses, clean + 4 ENG (142) is comfortable.
+- Fairness: never spawn on top of the player, guaranteed sensor warning,
+  never dispatch while the player is dead-stick, always leave an out.
+- **Repossession ≠ death:** lose the haul *and one financed upgrade*.
+  Needs a death-spiral floor so a stripped player can still earn back.
+
+### Associate Recovery Program (design, not yet built)
+
+Meridian has been watching your capture stats — you've been disabling
+ships and towing them home, so you're already doing their job. At
+Delinquent tier or worse, a rare formulaic offer appears on the board
+(`p ≈ 0.06×(tier−1) + 0.02×captures`, capped ~25%, cooldown after
+decline/failure). Presented as recruitment, not charity:
+
+> "Based on your demonstrated recovery aptitude, you have been
+> pre-selected for the Meridian Associate Recovery Program. Meridian
+> will advance a substantial payment against your lien. In exchange,
+> you will perform a small number of recoveries on our behalf. This is
+> an opportunity, not an obligation. Declining will not affect your
+> standing.*  *Declining has been noted in your file."
+
+- **The advance:** ~15% of remaining principal credited immediately,
+  tracked separately so it can be clawed back.
+- **The quota:** 3 recoveries. Targets are **delinquent debtors, not
+  criminals** — pilots exactly like you, account numbers instead of
+  bounties, some two payments from clear. Board renders these on
+  Meridian letterhead; debtor barks should make the mirror land.
+- **Collateral rule (decided):** the target hull is Meridian's
+  collateral. **Destroying it bills you for the asset** — a steep
+  adjustment and a failed recovery. These contracts are
+  capture-mandatory in practice; the strongest push toward the
+  capture-alive north star.
+- **Protection:** repo squads stand down while Associate status is
+  active ("your account is flagged: partner").
+- **Increased hostility:** debtors know a repo man is coming — flee at
+  higher hull thresholds, bring escorts, pockets skew hostile. You're
+  the threat now.
+- **Failure:** advance reversed + processing adjustment (~5% of
+  principal), tier worsens. **Abandonment:** protection ends
+  immediately, advance clawed back, early-termination fee.
+  **Success:** advance becomes permanent *plus* additional forgiveness
+  (~10%) — genuinely the fastest debt paydown, at the cost of doing
+  Meridian's work. The protection you earn is the same protection
+  denied to the people you're recovering.
+
+### Payoff → trade-in
+
+Clearing the lien flips the cockpit stamp to **TITLE CLEAR** for one
+flight, then unlocks a trade-in offer on a new hull — written as
+dental-clinic-meets-shady-used-car-dealer copy. This is the progression
+route into the 4-hull roster (M4) as stakes intensify. The emotional
+beat: the used-car pitch lands on the high of finally owning your ship.
+
 ## 10. Technical architecture
 
 ### Source layout (modularised after M1)
 
-The M1 monolith (~67KB, 1,500 lines) was split into **11 ES modules** so a
-change costs one small file read instead of the whole game. See `README.md`
-for the full workflow.
+The M1 monolith (~67KB, 1,500 lines) was split into ES modules — now
+**18** after M2 + the HUD/save pass — so a change costs one small file
+read instead of the whole game. See `README.md` for the full workflow.
 
 ```
-math → config → state → world → audio → barks → combat → render → hud → ui → main
+math → config → state → world → audio → barks → power → economy → save
+     → contracts → combat → clamp → damage → render → hud → ui → board → main
 ```
 
-- `src/*.js` — sources. Acyclic graph; `main.js` owns all DOM/event wiring so
+- `src/*.js` — sources. One intentional cycle: `save ↔ economy`, safe
+  because neither touches the other at module top level (function-body
+  calls only). `main.js` owns all DOM/event wiring so
   `ui` never imports `main` (avoids ES-module TDZ traps).
 - Shared mutable scalars live in exported containers — `S` (sim), `VIEW`
   (camera), `C` (combat), `I` (input) — because ES imports are read-only
@@ -308,12 +522,67 @@ math → config → state → world → audio → barks → combat → render �
   interlock with its own excuse, DARTS 0–3 practice slider.
   *Acceptance: the first merge feels like a dogfight, not target practice.*
   **Awaiting pilot playtest.**
-- **M2 — the loop.** Full roster, contract board → loadout → hunt →
-  salvage → upgrade, clamp channel + tow, eject penalty, energy pips.
-- **M3 — the world.** Aces + threat budgets, WANTED ALIVE contracts,
-  signature modules, capture-alive polish, audio/juice pass,
-  (stretch) capital-ship contract.
-- **Later:** 4 ships / 4 pilots, station pockets, lien progression arc.
+- **M2 — the loop ✅ (built, 234/234 tests, playtest-approved).**
+  - **✅ Clamp + tow (built, 120/120 tests).** Hold `C` for 4s on a DISABLED
+    hulk within 48m with relative speed <26 u/s. Channel collapses if you
+    drift out, overspeed, or light the burner. Success → hulk towed 30m
+    behind (velocity-feedforward station-keeping), salvage credited,
+    **-40% turn / -30% top speed / afterburner inhibited**. `X` releases.
+    Towed hulks are immune to your own fire and don't hold a population
+    slot, so the pocket keeps flowing while you haul.
+  - **✅ Contracts + economy (built, 234/234 tests).** Branch `m2-contracts`.
+    - **Contract board** on boot: three offers spanning risk tiers, each with
+      callsign, pocket, modifier, escort count, and **both payouts shown**
+      (kill vs capture) so the loadout choice is informed.
+    - **Three types:** DEAD ONLY (no pilot, capture impossible), DEAD OR
+      ALIVE (capture 2×), WANTED ALIVE (kill pays **25% scrap**, capture 2.6×).
+    - **Two pools:** HAUL (earned this run, at risk) vs BANK (extracted,
+      spendable). Nothing is money until you fly home.
+    - **Extraction:** once the bounty resolves, return within 260m of a nav
+      buoy and press `J`. The tow home is the last fight.
+    - **Eject:** hull zero under contract loses the entire haul, keeps bank
+      and upgrades. Practice mode keeps the forgiving M1 reboot.
+    - **Upgrades:** clamp servo, tow winch, hull plating, gun coolant, boost
+      cell — 3 levels each, rising cost, permanent. The winch *eases* tow
+      penalties but never removes them.
+    - **Reactor pips:** 6 pips across guns/shields/engines, max 4 each.
+      Adding always takes from another system. Baseline 2/2/2 is identity,
+      so M0/M1 flight law is untouched until you move them.
+    - **Full roster:** gunship (magenta, slow, heavy, stands off at 760m)
+      and ring platform (yellow, area denial anchored to a *point*, not a
+      ship — a 26 u/s turret cannot shadow a 100 u/s bounty).
+    - **RUNNER** modifier: bounty flees below 35% hull.
+  - **Pilot playtest: approved.** "Capture mechanic feels good, and the turn
+    rate suffers accordingly when clamped"; contract system approved and
+    generative of further ideas.
+- **M2.5 — HUD readability + persistence ✅ (built, 326/326 tests).**
+  Resolution scaling, measured WCAG contrast hierarchy, directional
+  damage arcs, CONTACTS roster in TAB order, splash declutter, career
+  save/restore with lien display on the board. See §9b–9d.
+- **M3 — the world.** *Next.*
+  - **Aces.** Procedural HVT: callsign, unique silhouette, one behaviour
+    gimmick (kiter / drifter / flicker-cloak / escort commander). Currently
+    every bounty is a tougher dart with a name — authored feel is missing.
+  - **Threat budgets.** Risk tier = points spent on a mix (darts cheap,
+    gunships mid, rings premium) instead of today's `escorts` counter.
+  - **Signature modules.** WANTED ALIVE captured alive drops the ace's own
+    module with rolled quality; killed pays generic scrap. This is the
+    loot-table payoff the contract type already promises but doesn't deliver.
+  - **Derelict/crate loot.** Random tables on scenery, not on aces, so aces
+    stay authored rather than slot-machine.
+  - Capture-alive polish, audio/juice pass.
+  - **Meridian mechanics (§9d).** Repo squads (ion-charge stalls,
+    fairness rules, repossession ≠ death), the Associate Recovery
+    Program (advance + quota + collateral penalty + protection), and
+    the three named agents — Pell, Voss, Ketter — built on the ace
+    machinery above. Fiction, style guide, and cockpit stamp are
+    already shipped; this is the engine that makes them bite.
+  - (stretch) capital-ship contract setpiece.
+- **M4 — the roster.** 4 ships / 4 pilots. The per-hull RCS interlock
+  reasons are already written and data-driven; hulls need real stat
+  differences and their own cockpits.
+- **Later:** station pockets, vertical RCS. (The lien progression arc
+  is now scoped under M3 — see §9d.)
 
 ## 12. Open questions
 
@@ -348,3 +617,13 @@ math → config → state → world → audio → barks → combat → render �
   attack runs at 430m, 4-round bursts. Respawn 3.5s, hulk recovery 22s.
   Default DARTS=1 for the first kill; slider to 3 for furball readability
   testing. 96/96 checks.
+- 2026-11-29 (M2): pilot approved clamp + tow ("turn rate suffers accordingly
+  when clamped") and then the contract economy. Balance probe confirms
+  capture pays ~2x and costs hull the kill line never loses (tier 2:
+  800 cr / hull 100 with bolts vs 1980 cr / hull 58 with ion). WANTED ALIVE
+  killed with bolts pays 248 vs 2080 captured — the punishment reads.
+  Two bugs found by the probe, not by the tests: the disabled bounty was
+  despawning on M1's 22s recovery timer (making runs unresolvable), and the
+  ring platform was chasing an anchor it could never catch. Added
+  tools/check-imports.mjs to CI because the flat bundle scope hides missing
+  sibling imports that only fail in the real ES module graph. 234/234.
