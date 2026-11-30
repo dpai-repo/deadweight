@@ -322,32 +322,129 @@ fresh career with a status line on the board (CAREER RESTORED / SAVED /
 STORAGE UNAVAILABLE). The board shows the lien holder, balance and
 delinquency tier so the debt is always visible.
 
-## 9d. The lien arc (agreed design, not yet built)
+## 9d. The lien arc — Meridian Acceptance Corporation
 
-**HALYARD ACCEPTANCE** — "Your future, secured." — financed the starter
-tug at 12,000cr principal. Five tiers: current → late → delinquent →
-recovery → repossession.
+**MERIDIAN ACCEPTANCE CORPORATION** — "Your future, secured." — financed
+the starter tug at 12,000cr principal, ACCT DW-0001. The lender is an
+institution, not a villain: four divisions own the account as it
+escalates. The letterhead changes; the tone never does.
+
+| Tier | Division | Cockpit stamp |
+|---|---|---|
+| CURRENT | Meridian Acceptance Corp (origination) | LIEN RECORDED |
+| LATE | Meridian Accounts Division | NOTICE ISSUED |
+| DELINQUENT | Meridian Asset Recovery | RECOVERY PENDING |
+| RECOVERY | Meridian Asset Recovery (escalated) | RECOVERY AUTHORIZED |
+| REPOSSESSION | Meridian Special Assets | SPECIAL ASSETS REFERRAL |
+
+**Built now:** the rename, the tier table with division/stamp/voice
+strings, the diegetic cockpit stamp (a riveted plate on the dash, dim
+at CURRENT, louder each tier, red under Special Assets, green TITLE
+CLEAR on payoff), the division line on the contract board, and a
+tier-aware Meridian comms bark on boot when the account is not current.
+Tests assert the division escalation and the comms style rules.
+
+### Communications style (binding for every Meridian string)
+
+1. **Never angry, never emotional.** Threats are stated as procedures
+   that will occur, never as intent. No exclamation points — Pell is
+   the sole exception.
+2. **Passive voice for harm, active voice for benefits.** "Your balance
+   has been adjusted" vs. "We are pleased to credit your account."
+3. **Euphemism dictionary:** repossession → "asset return"; repo squad →
+   "field specialist"; taking your haul → "recovering company property";
+   penalty → "adjustment"; hunting you → "visiting your operating area."
+4. **Everything carries a reference number.** ACCT DW-0001 recurs like
+   a collections caller ID.
+5. **Gratitude scales with hostility.** The worse the news, the warmer
+   the sign-off. "Thank you for your continued partnership" appears
+   after they take your haul.
+
+### The three agents (M3, shares machinery with bounty aces)
+
+- **Pell — Asset Recovery.** Cheerful, relentlessly polite; treats
+  repossession as customer service. The only exclamation points in the
+  corporate corpus. *"Hi there! Pell, Meridian Asset Recovery. Lovely
+  flying today. I'll need the hull, the haul, and — if it's not too much
+  trouble — your cooperation. Two of those are optional."* Standard
+  repo-squad lead; flies a tug like yours — you're being repo'd by your
+  own ship.
+- **Voss — Special Assets.** Cold, procedural. Uses your account number,
+  never your name. Reads clause numbers aloud mid-combat. *"Account
+  four-four-seven-one. Clause nine permits recovery at any coordinate.
+  You were notified. This concludes the notification."* The
+  repossession-tier ace: faster hull, ion-platform escort.
+- **Ketter — Asset Recovery, veteran.** The only one who talks like a
+  person. Twenty-two years of this; respects clean flying, quietly bends
+  rules. *"You fly clean, I write 'asset surrendered voluntarily.' You
+  run, I write the other word. Your call, kid."* Handler for the
+  Associate program and the natural first named recovery encounter —
+  dangerous, but leaves you an out, teaching the fairness rules
+  in-fiction.
+
+### Repo squads (design, not yet built)
+
+May intervene in *normal contracts* when the player's haul is worth more
+to them than the contract pays — the debt follows you into work.
 
 - **Ion = charge, not health.** `ION` charge 0→1; SHD pips bleed it;
   full charge stalls the thrusters (momentum kept, RCS obeys the
   existing per-hull interlock), ENG pips shorten the reboot. **Stun-lock
   is the failure mode to design against:** post-reboot immunity window,
   diminishing charge on repeat hits, cap on simultaneous ion platforms.
-- **Repo squads** may intervene in *normal contracts* when the player's
-  haul is worth more to them than the contract pays — the debt follows
-  you into work. Repo tug ~105 u/s: clean (120) escapes, stock tow (84)
-  gets caught, max-winch (102) barely loses, clean + 4 ENG (142) is
-  comfortable. Fairness rules: never spawn on top of the player,
-  guaranteed sensor warning, never dispatch while the player is
-  dead-stick, always leave an out. **Repossession ≠ death:** lose the
-  haul *and one financed upgrade*. Needs a death-spiral floor so a
-  stripped player can still earn back.
-- **Payoff → trade-in.** Clearing the lien unlocks a trade-in offer on
-  a new hull — written as dental-clinic-meets-shady-used-car-dealer
-  copy. This is the progression route into the 4-hull roster (M4) as
-  stakes intensify.
-- The named recovery agent shares machinery with the M3 bounty aces
-  (callsign, silhouette, one gimmick) — build once, use twice.
+- Repo tug ~105 u/s: clean (120) escapes, stock tow (84) gets caught,
+  max-winch (102) barely loses, clean + 4 ENG (142) is comfortable.
+- Fairness: never spawn on top of the player, guaranteed sensor warning,
+  never dispatch while the player is dead-stick, always leave an out.
+- **Repossession ≠ death:** lose the haul *and one financed upgrade*.
+  Needs a death-spiral floor so a stripped player can still earn back.
+
+### Associate Recovery Program (design, not yet built)
+
+Meridian has been watching your capture stats — you've been disabling
+ships and towing them home, so you're already doing their job. At
+Delinquent tier or worse, a rare formulaic offer appears on the board
+(`p ≈ 0.06×(tier−1) + 0.02×captures`, capped ~25%, cooldown after
+decline/failure). Presented as recruitment, not charity:
+
+> "Based on your demonstrated recovery aptitude, you have been
+> pre-selected for the Meridian Associate Recovery Program. Meridian
+> will advance a substantial payment against your lien. In exchange,
+> you will perform a small number of recoveries on our behalf. This is
+> an opportunity, not an obligation. Declining will not affect your
+> standing.*  *Declining has been noted in your file."
+
+- **The advance:** ~15% of remaining principal credited immediately,
+  tracked separately so it can be clawed back.
+- **The quota:** 3 recoveries. Targets are **delinquent debtors, not
+  criminals** — pilots exactly like you, account numbers instead of
+  bounties, some two payments from clear. Board renders these on
+  Meridian letterhead; debtor barks should make the mirror land.
+- **Collateral rule (decided):** the target hull is Meridian's
+  collateral. **Destroying it bills you for the asset** — a steep
+  adjustment and a failed recovery. These contracts are
+  capture-mandatory in practice; the strongest push toward the
+  capture-alive north star.
+- **Protection:** repo squads stand down while Associate status is
+  active ("your account is flagged: partner").
+- **Increased hostility:** debtors know a repo man is coming — flee at
+  higher hull thresholds, bring escorts, pockets skew hostile. You're
+  the threat now.
+- **Failure:** advance reversed + processing adjustment (~5% of
+  principal), tier worsens. **Abandonment:** protection ends
+  immediately, advance clawed back, early-termination fee.
+  **Success:** advance becomes permanent *plus* additional forgiveness
+  (~10%) — genuinely the fastest debt paydown, at the cost of doing
+  Meridian's work. The protection you earn is the same protection
+  denied to the people you're recovering.
+
+### Payoff → trade-in
+
+Clearing the lien flips the cockpit stamp to **TITLE CLEAR** for one
+flight, then unlocks a trade-in offer on a new hull — written as
+dental-clinic-meets-shady-used-car-dealer copy. This is the progression
+route into the 4-hull roster (M4) as stakes intensify. The emotional
+beat: the used-car pitch lands on the high of finally owning your ship.
 
 ## 10. Technical architecture
 
@@ -474,11 +571,18 @@ math → config → state → world → audio → barks → power → economy �
   - **Derelict/crate loot.** Random tables on scenery, not on aces, so aces
     stay authored rather than slot-machine.
   - Capture-alive polish, audio/juice pass.
+  - **Meridian mechanics (§9d).** Repo squads (ion-charge stalls,
+    fairness rules, repossession ≠ death), the Associate Recovery
+    Program (advance + quota + collateral penalty + protection), and
+    the three named agents — Pell, Voss, Ketter — built on the ace
+    machinery above. Fiction, style guide, and cockpit stamp are
+    already shipped; this is the engine that makes them bite.
   - (stretch) capital-ship contract setpiece.
 - **M4 — the roster.** 4 ships / 4 pilots. The per-hull RCS interlock
   reasons are already written and data-driven; hulls need real stat
   differences and their own cockpits.
-- **Later:** station pockets, lien progression arc, vertical RCS.
+- **Later:** station pockets, vertical RCS. (The lien progression arc
+  is now scoped under M3 — see §9d.)
 
 ## 12. Open questions
 

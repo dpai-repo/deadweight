@@ -1,10 +1,11 @@
 /* Canvas 2D vector pipeline: projection, clipping, glow buckets, solids, scene. */
 
 import { V, clamp, qrot, vadd, vdot, vlen, vnorm, vscale, vsub } from './math.js';
-import { BARKS, WEAPONS } from './config.js';
+import { BARKS, UI, WEAPONS } from './config.js';
 import { S, params, ship } from './state.js';
 import { bark } from './barks.js';
 import { debris, enemies, enginePos, resetCombat, shots } from './combat.js';
+import { LIEN, LIEN_TIERS } from './save.js';
 
 export const VIEW = {
   W:1280, H:720, DPR:1, focal:500, vignette:null,
@@ -205,6 +206,30 @@ export function renderCockpit(){
   // dash detail: rivets / seams
   S(0.40,0.92,0.60,0.92,c,1,0.4); S(0.42,0.955,0.58,0.955,c,1,0.3);
   flushBuckets();
+  renderLienStamp(X,Y,S);
+}
+
+/* The lienholder's stamp: a riveted plate on the dash, diegetic proof the
+   hull is financed. At CURRENT it is wallpaper-dim; each escalation makes
+   it louder, and Special Assets turns it red. Paying the lien off flips it
+   to TITLE CLEAR — the one moment Meridian's plate says something you own. */
+export function renderLienStamp(X,Y,S){
+  const t=LIEN_TIERS[LIEN.tier];
+  const clear=LIEN.paid>=LIEN.principal;
+  const col=clear?UI.green:(LIEN.tier>=3?UI.threat:(LIEN.tier>=1?UI.amber:UI.muted));
+  const a=clear?0.9:(0.32+LIEN.tier*0.16);
+  const x0=0.205,x1=0.365,y0=0.902,y1=0.972;
+  // plate frame + rivets
+  S(x0,y0,x1,y0,col,1,a*0.8); S(x0,y1,x1,y1,col,1,a*0.8);
+  S(x0,y0,x0,y1,col,1,a*0.8); S(x1,y0,x1,y1,col,1,a*0.8);
+  S(x0+0.006,y0+0.008,x0+0.010,y0+0.008,col,1,a); S(x1-0.010,y0+0.008,x1-0.006,y0+0.008,col,1,a);
+  flushBuckets();
+  const tx=X(x0+0.012), w=7.5;
+  vtext(clear?'TITLE CLEAR':LIEN.holder,tx,Y(y0+0.018),w,col,a,'left','bold');
+  vtext(clear?'NO LIEN RECORDED · ACCT '+LIEN.acct
+             :t.stamp+' · ACCT '+LIEN.acct,tx,Y(y0+0.040),w-1,col,a*0.9);
+  if(!clear&&LIEN.tier>0)
+    vtext(t.division,tx,Y(y0+0.058),w-1.5,col,a*0.75);
 }
 
 export function renderEngageBackdrop(){

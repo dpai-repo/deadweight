@@ -131,6 +131,7 @@
   .lholder{font-size:0.8125rem;letter-spacing:0.1875rem;color:var(--primary)}
   .ltag{font-size:0.625rem;color:var(--ion);font-style:italic;letter-spacing:0.0625rem}
   .lbal{font-size:0.6875rem;color:var(--secondary);margin-top:0.25rem}
+  .ldiv{font-size:0.625rem;color:var(--muted);letter-spacing:0.09375rem;margin-top:0.125rem}
 </style>
 </head>
 <body>
@@ -979,10 +980,25 @@ const SAVE = {
 };
 
 /* Lien ledger. Delinquency is the M3 driver; it lives here from the start so
-   the save format doesn't need migrating when recovery squads land. */
+   the save format doesn't need migrating when recovery squads land.
+
+   MERIDIAN ACCEPTANCE CORPORATION — "Your future, secured."
+   The lender is an institution, not a villain. Four divisions own the
+   account as it escalates; the letterhead changes, the tone never does.
+   Comms style (binding for every Meridian string in the game):
+     1. Never angry, never emotional. Threats are procedures, not intent.
+     2. Passive voice for harm ("your balance has been adjusted"),
+        active voice for benefits ("we are pleased to credit").
+     3. Euphemism: repossession = "asset return", repo squad = "field
+        specialist", penalty = "adjustment", hunting you = "visiting
+        your operating area".
+     4. Everything carries a reference number (ACCT DW-0001).
+     5. Gratitude scales with hostility. No exclamation points — Pell
+        is the sole exception, and Pell is not in this file. */
 const LIEN = {
-  holder: 'HALYARD ACCEPTANCE',
+  holder: 'MERIDIAN ACCEPTANCE CORP',
   tagline: 'Your future, secured.',
+  acct: 'DW-0001',
   principal: 12000,      // what the hull cost them
   paid: 0,
   missed: 0,
@@ -990,12 +1006,29 @@ const LIEN = {
   runsSinceContact: 0,
 };
 
+/* Each tier: the division that owns the file, the cockpit-stamp line,
+   and the short comms voice used for barks/notices. */
 const LIEN_TIERS = [
-  { key: 'current', label: 'CURRENT', voice: 'Thank you for your payment!' },
-  { key: 'late', label: 'LATE', voice: 'A friendly reminder about your account.' },
-  { key: 'delinquent', label: 'DELINQUENT', voice: 'Your account has been assigned to a recovery agent.' },
-  { key: 'recovery', label: 'RECOVERY', voice: 'Please hold position for collection.' },
-  { key: 'repossession', label: 'REPOSSESSION', voice: 'Do not resist. The hull is our property.' },
+  { key: 'current', label: 'CURRENT',
+    division: 'MERIDIAN ACCEPTANCE CORP',
+    stamp: 'LIEN RECORDED',
+    voice: 'Thank you for your continued partnership.' },
+  { key: 'late', label: 'LATE',
+    division: 'MERIDIAN ACCOUNTS DIVISION',
+    stamp: 'NOTICE ISSUED',
+    voice: 'Our records indicate an installment has not yet been received. No action is required at this time. This notice has been added to your file.' },
+  { key: 'delinquent', label: 'DELINQUENT',
+    division: 'MERIDIAN ASSET RECOVERY',
+    stamp: 'RECOVERY PENDING',
+    voice: 'A field specialist may visit your operating area. Cooperation reduces processing costs, which may be reflected in your balance.' },
+  { key: 'recovery', label: 'RECOVERY',
+    division: 'MERIDIAN ASSET RECOVERY',
+    stamp: 'RECOVERY AUTHORIZED',
+    voice: 'Your account has been escalated within Asset Recovery. Please hold position for collection. We appreciate your patience.' },
+  { key: 'repossession', label: 'REPOSSESSION',
+    division: 'MERIDIAN SPECIAL ASSETS',
+    stamp: 'SPECIAL ASSETS REFERRAL',
+    voice: 'Account DW-0001 has been referred to Special Assets. Please do not maneuver aggressively. It complicates the paperwork.' },
 ];
 
 function storage() {
@@ -1948,6 +1981,7 @@ function renderHits(seg, cx, cy, radius, A, u) {
 
 
 
+
 const VIEW = {
   W:1280, H:720, DPR:1, focal:500, vignette:null,
   camB:null, camPos:null, shX:0, shY:0, u:1,
@@ -2147,6 +2181,30 @@ function renderCockpit(){
   // dash detail: rivets / seams
   S(0.40,0.92,0.60,0.92,c,1,0.4); S(0.42,0.955,0.58,0.955,c,1,0.3);
   flushBuckets();
+  renderLienStamp(X,Y,S);
+}
+
+/* The lienholder's stamp: a riveted plate on the dash, diegetic proof the
+   hull is financed. At CURRENT it is wallpaper-dim; each escalation makes
+   it louder, and Special Assets turns it red. Paying the lien off flips it
+   to TITLE CLEAR — the one moment Meridian's plate says something you own. */
+function renderLienStamp(X,Y,S){
+  const t=LIEN_TIERS[LIEN.tier];
+  const clear=LIEN.paid>=LIEN.principal;
+  const col=clear?UI.green:(LIEN.tier>=3?UI.threat:(LIEN.tier>=1?UI.amber:UI.muted));
+  const a=clear?0.9:(0.32+LIEN.tier*0.16);
+  const x0=0.205,x1=0.365,y0=0.902,y1=0.972;
+  // plate frame + rivets
+  S(x0,y0,x1,y0,col,1,a*0.8); S(x0,y1,x1,y1,col,1,a*0.8);
+  S(x0,y0,x0,y1,col,1,a*0.8); S(x1,y0,x1,y1,col,1,a*0.8);
+  S(x0+0.006,y0+0.008,x0+0.010,y0+0.008,col,1,a); S(x1-0.010,y0+0.008,x1-0.006,y0+0.008,col,1,a);
+  flushBuckets();
+  const tx=X(x0+0.012), w=7.5;
+  vtext(clear?'TITLE CLEAR':LIEN.holder,tx,Y(y0+0.018),w,col,a,'left','bold');
+  vtext(clear?'NO LIEN RECORDED · ACCT '+LIEN.acct
+             :t.stamp+' · ACCT '+LIEN.acct,tx,Y(y0+0.040),w-1,col,a*0.9);
+  if(!clear&&LIEN.tier>0)
+    vtext(t.division,tx,Y(y0+0.058),w-1.5,col,a*0.75);
 }
 
 function renderEngageBackdrop(){
@@ -2856,9 +2914,11 @@ function syncBoard() {
   if (lien) {
     const t = LIEN_TIERS[LIEN.tier];
     const owed = Math.max(0, LIEN.principal - LIEN.paid);
+    const clear = owed <= 0;
     lien.innerHTML = `<span class="lholder">${LIEN.holder}</span>`
       + `<span class="ltag">${LIEN.tagline}</span>`
-      + `<span class="lbal">BALANCE ${owed} cr · <b class="${LIEN.tier ? 'amb' : 'grn'}">${t.label}</b></span>`;
+      + `<span class="lbal">ACCT ${LIEN.acct} · BALANCE ${owed} cr · <b class="${clear ? 'grn' : (LIEN.tier ? 'amb' : 'grn')}">${clear ? 'TITLE CLEAR' : t.label}</b></span>`
+      + (clear ? '' : `<span class="ldiv">${t.division}</span>`);
   }
   const saved = $('b_saved');
   if (saved) {
@@ -2986,6 +3046,12 @@ else if(SAVE.lastLoad==='corrupt')
   bark('Career record unreadable. Starting a fresh ledger. Regrettable.','badsave',0);
 else if(SAVE.lastLoad==='blocked')
   bark('Storage unavailable. This career will not survive the session.','nosave',0);
+/* Meridian speaks on boot when the account is not current. Relentlessly
+   professional: the division owns the file, the tone never changes. */
+if(LIEN.tier>0){
+  const t=LIEN_TIERS[LIEN.tier];
+  setTimeoutSafe(()=>bark(t.division+': '+t.voice,'meridian',0),2600);
+}
 
 setBootHandler(()=>{ openBoard(); });
 setBoardActions({
@@ -3365,7 +3431,7 @@ window.__dw={
   showBoard,hideBoard,boardVisible,selectOffer,moveSelection,selectedContract,acceptSelected,launchSelected,syncBoard,
   HITS,noteHit,updateHits,resetHits,renderHits,DAMAGE_KINDS,HIT_LIFE,MERGE_DEG,
   LIEN,LIEN_TIERS,SAVE,SAVE_KEY,saveCareer,loadCareer,serialize,applySave,wipeCareer,careerSummary,saveAvailable,persist,
-  contactRows,UI,VIEW,renderHUD,I,buckets,
+  contactRows,UI,VIEW,renderHUD,I,buckets,renderLienStamp,
   get state(){return S.state;},
   get kills(){return C.kills;},
   get disabledCount(){return C.disabledCount;},

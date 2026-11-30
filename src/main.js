@@ -4,10 +4,10 @@ import { Q, V, clamp, lerp, qint, qrot, rand, vadd, vdot, vlen, vnorm, vscale, v
 import { ACCEL, BARKS, BOOSTSPD, BOOST_ACCEL, BRAKE, DECEL, HULLS, MAXSPD, UI, WEAPONS } from './config.js';
 import { S, basis, cornerSpeed, params, rcsLimit, rcsLocked, ship, strafeAuthority, turnFactor } from './state.js';
 import { BOUNDARY, DUST_H, buoys, dust, planet, rocks, stars, wreck } from './world.js';
-import { audioFrame, initAudio, thud, timers, toggleMute } from './audio.js';
+import { audioFrame, initAudio, setTimeoutSafe, thud, timers, toggleMute } from './audio.js';
 import { bark, barkState } from './barks.js';
 import { C, currentTarget, cycleTarget, debris, enemies, enginePos, killDart, leadTime, resetCombat, segSphere, shots, spawnDart, steerToward, updateCombat } from './combat.js';
-import { NEAR, VIEW, bucketSeg, buckets, canvas, ctx, drawSolid, drawWire, flushBuckets, proj, renderBoot, renderCockpit, renderCombat, renderEngageBackdrop, seg3, setBootHandler, toCam, vtext } from './render.js';
+import { NEAR, VIEW, bucketSeg, buckets, canvas, ctx, drawSolid, drawWire, flushBuckets, proj, renderBoot, renderCockpit, renderCombat, renderEngageBackdrop, renderLienStamp, seg3, setBootHandler, toCam, vtext } from './render.js';
 import { renderHUD } from './hud.js';
 import { I, keys, swapGun, toggleHelp, togglePanel } from './ui.js';
 import { CLAMP, CLAMP_RANGE, CLAMP_SPEED, CLAMP_TIME, TOW_DIST, clampInfo, clampTime, releaseTow, resetClamp, towPenalty, towing, updateClamp } from './clamp.js';
@@ -80,6 +80,12 @@ else if(SAVE.lastLoad==='corrupt')
   bark('Career record unreadable. Starting a fresh ledger. Regrettable.','badsave',0);
 else if(SAVE.lastLoad==='blocked')
   bark('Storage unavailable. This career will not survive the session.','nosave',0);
+/* Meridian speaks on boot when the account is not current. Relentlessly
+   professional: the division owns the file, the tone never changes. */
+if(LIEN.tier>0){
+  const t=LIEN_TIERS[LIEN.tier];
+  setTimeoutSafe(()=>bark(t.division+': '+t.voice,'meridian',0),2600);
+}
 
 setBootHandler(()=>{ openBoard(); });
 setBoardActions({
@@ -459,7 +465,7 @@ window.__dw={
   showBoard,hideBoard,boardVisible,selectOffer,moveSelection,selectedContract,acceptSelected,launchSelected,syncBoard,
   HITS,noteHit,updateHits,resetHits,renderHits,DAMAGE_KINDS,HIT_LIFE,MERGE_DEG,
   LIEN,LIEN_TIERS,SAVE,SAVE_KEY,saveCareer,loadCareer,serialize,applySave,wipeCareer,careerSummary,saveAvailable,persist,
-  contactRows,UI,VIEW,renderHUD,I,buckets,
+  contactRows,UI,VIEW,renderHUD,I,buckets,renderLienStamp,
   get state(){return S.state;},
   get kills(){return C.kills;},
   get disabledCount(){return C.disabledCount;},

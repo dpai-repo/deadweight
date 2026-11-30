@@ -1008,10 +1008,28 @@ T('game still runs with storage blocked', dw.WALLET.salvage===877);
 storageBlocked=false;
 dw.wipeCareer();
 T('fresh career reported when no save exists', dw.loadCareer()===false && dw.SAVE.lastLoad==='fresh');
-/* lien ledger scaffolding */
-T('lien holder has a corporate identity', /HALYARD/.test(dw.LIEN.holder) && dw.LIEN.tagline.length>0);
+/* lien ledger scaffolding — Meridian Acceptance Corp */
+T('lien holder is Meridian', /MERIDIAN ACCEPTANCE/.test(dw.LIEN.holder) && dw.LIEN.tagline.length>0);
+T('lien has an account number', /^DW-\d{4}$/.test(dw.LIEN.acct));
 T('lien tiers escalate', dw.LIEN_TIERS.length===5);
 T('lien tier labels are distinct', new Set(dw.LIEN_TIERS.map(t=>t.label)).size===5);
+T('every tier has a division + stamp + voice', dw.LIEN_TIERS.every(t=>t.division&&t.stamp&&t.voice));
+T('divisions escalate Corp → Accounts → Asset Recovery → Special Assets',
+  /ACCEPTANCE CORP/.test(dw.LIEN_TIERS[0].division)&&/ACCOUNTS/.test(dw.LIEN_TIERS[1].division)
+  &&/ASSET RECOVERY/.test(dw.LIEN_TIERS[2].division)&&/ASSET RECOVERY/.test(dw.LIEN_TIERS[3].division)
+  &&/SPECIAL ASSETS/.test(dw.LIEN_TIERS[4].division));
+T('Meridian never uses exclamation points', dw.LIEN_TIERS.every(t=>!/[!]/.test(t.voice+t.stamp+t.division)));
+T('Meridian voices are procedural, not emotional', dw.LIEN_TIERS.every(t=>!/\b(hate|angry|furious|destroy you|kill you)\b/i.test(t.voice)));
+/* cockpit stamp renders at every tier and at TITLE CLEAR */
+{
+  const X=x=>x*dw.VIEW.W, Y=y=>y*dw.VIEW.H, S=()=>{};
+  const savedTier=dw.LIEN.tier, savedPaid=dw.LIEN.paid;
+  let ok=true;
+  for(let t=0;t<5;t++){ dw.LIEN.tier=t; try{ dw.renderLienStamp(X,Y,S); }catch(e){ ok=false; } }
+  dw.LIEN.paid=dw.LIEN.principal; try{ dw.renderLienStamp(X,Y,S); }catch(e){ ok=false; }
+  dw.LIEN.tier=savedTier; dw.LIEN.paid=savedPaid;
+  T('cockpit lien stamp renders at all tiers + TITLE CLEAR', ok);
+}
 T('career summary is coherent', (()=>{const s=dw.careerSummary();
   return Number.isFinite(s.bank)&&Number.isFinite(s.hullMax)&&typeof s.lienTier==='string';})());
 

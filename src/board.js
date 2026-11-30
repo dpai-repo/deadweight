@@ -136,9 +136,11 @@ export function syncBoard() {
   if (lien) {
     const t = LIEN_TIERS[LIEN.tier];
     const owed = Math.max(0, LIEN.principal - LIEN.paid);
+    const clear = owed <= 0;
     lien.innerHTML = `<span class="lholder">${LIEN.holder}</span>`
       + `<span class="ltag">${LIEN.tagline}</span>`
-      + `<span class="lbal">BALANCE ${owed} cr · <b class="${LIEN.tier ? 'amb' : 'grn'}">${t.label}</b></span>`;
+      + `<span class="lbal">ACCT ${LIEN.acct} · BALANCE ${owed} cr · <b class="${clear ? 'grn' : (LIEN.tier ? 'amb' : 'grn')}">${clear ? 'TITLE CLEAR' : t.label}</b></span>`
+      + (clear ? '' : `<span class="ldiv">${t.division}</span>`);
   }
   const saved = $('b_saved');
   if (saved) {

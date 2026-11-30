@@ -23,10 +23,25 @@ export const SAVE = {
 };
 
 /* Lien ledger. Delinquency is the M3 driver; it lives here from the start so
-   the save format doesn't need migrating when recovery squads land. */
+   the save format doesn't need migrating when recovery squads land.
+
+   MERIDIAN ACCEPTANCE CORPORATION — "Your future, secured."
+   The lender is an institution, not a villain. Four divisions own the
+   account as it escalates; the letterhead changes, the tone never does.
+   Comms style (binding for every Meridian string in the game):
+     1. Never angry, never emotional. Threats are procedures, not intent.
+     2. Passive voice for harm ("your balance has been adjusted"),
+        active voice for benefits ("we are pleased to credit").
+     3. Euphemism: repossession = "asset return", repo squad = "field
+        specialist", penalty = "adjustment", hunting you = "visiting
+        your operating area".
+     4. Everything carries a reference number (ACCT DW-0001).
+     5. Gratitude scales with hostility. No exclamation points — Pell
+        is the sole exception, and Pell is not in this file. */
 export const LIEN = {
-  holder: 'HALYARD ACCEPTANCE',
+  holder: 'MERIDIAN ACCEPTANCE CORP',
   tagline: 'Your future, secured.',
+  acct: 'DW-0001',
   principal: 12000,      // what the hull cost them
   paid: 0,
   missed: 0,
@@ -34,12 +49,29 @@ export const LIEN = {
   runsSinceContact: 0,
 };
 
+/* Each tier: the division that owns the file, the cockpit-stamp line,
+   and the short comms voice used for barks/notices. */
 export const LIEN_TIERS = [
-  { key: 'current', label: 'CURRENT', voice: 'Thank you for your payment!' },
-  { key: 'late', label: 'LATE', voice: 'A friendly reminder about your account.' },
-  { key: 'delinquent', label: 'DELINQUENT', voice: 'Your account has been assigned to a recovery agent.' },
-  { key: 'recovery', label: 'RECOVERY', voice: 'Please hold position for collection.' },
-  { key: 'repossession', label: 'REPOSSESSION', voice: 'Do not resist. The hull is our property.' },
+  { key: 'current', label: 'CURRENT',
+    division: 'MERIDIAN ACCEPTANCE CORP',
+    stamp: 'LIEN RECORDED',
+    voice: 'Thank you for your continued partnership.' },
+  { key: 'late', label: 'LATE',
+    division: 'MERIDIAN ACCOUNTS DIVISION',
+    stamp: 'NOTICE ISSUED',
+    voice: 'Our records indicate an installment has not yet been received. No action is required at this time. This notice has been added to your file.' },
+  { key: 'delinquent', label: 'DELINQUENT',
+    division: 'MERIDIAN ASSET RECOVERY',
+    stamp: 'RECOVERY PENDING',
+    voice: 'A field specialist may visit your operating area. Cooperation reduces processing costs, which may be reflected in your balance.' },
+  { key: 'recovery', label: 'RECOVERY',
+    division: 'MERIDIAN ASSET RECOVERY',
+    stamp: 'RECOVERY AUTHORIZED',
+    voice: 'Your account has been escalated within Asset Recovery. Please hold position for collection. We appreciate your patience.' },
+  { key: 'repossession', label: 'REPOSSESSION',
+    division: 'MERIDIAN SPECIAL ASSETS',
+    stamp: 'SPECIAL ASSETS REFERRAL',
+    voice: 'Account DW-0001 has been referred to Special Assets. Please do not maneuver aggressively. It complicates the paperwork.' },
 ];
 
 function storage() {
