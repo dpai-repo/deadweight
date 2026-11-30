@@ -57,6 +57,36 @@ for (const f of files) {
   localsOf.set(f, loc);
 }
 
+/* Remove comments and string/template literals with a real scanner.
+ * A regex alternation mis-pairs quotes when a string contains an apostrophe
+ * ("POCKET K-7 'DRIFTWOOD'"), which left fragments of prose in the "code" and
+ * produced false positives. Blanking rather than deleting keeps line/column
+ * offsets stable for the reference test below. */
+function stripLiterals(src) {
+  let out = '', i = 0;
+  const n = src.length;
+  while (i < n) {
+    const c = src[i], d = src[i + 1];
+    if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') { out += ' '; i++; } continue; }
+    if (c === '/' && d === '*') {
+      out += '  '; i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ' '; i++; }
+      out += '  '; i += 2; continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      const q = c; out += ' '; i++;
+      while (i < n) {
+        if (src[i] === '\\') { out += '  '; i += 2; continue; }
+        if (src[i] === q) { out += ' '; i++; break; }
+        out += src[i] === '\n' ? '\n' : ' '; i++;
+      }
+      continue;
+    }
+    out += c; i++;
+  }
+  return out;
+}
+
 let errors = 0;
 for (const f of files) {
   const im = importsOf.get(f);
@@ -68,11 +98,7 @@ for (const f of files) {
     }
   }
   // find identifiers used from a sibling's export set but never imported
-  const body = srcOf.get(f)
-    .replace(/^import[^;]*;/gm, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\/\/[^\n]*/g, '')
-    .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '""');
+  const body = stripLiterals(srcOf.get(f).replace(/^import[^;]*;/gm, ''));
   const used = new Set();
   for (const m of body.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)) used.add(m[1]);
   for (const m of body.matchAll(/\b([A-Z][A-Z0-9_]{2,})\b/g)) used.add(m[1]);

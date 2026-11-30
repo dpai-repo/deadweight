@@ -30,7 +30,7 @@ const seededRandom = mulberry32(SEED);
 Math.random = seededRandom;   // harness soak inputs are deterministic too
 
 let clock = 0, rafCb = null;
-const winH = {}, els = {};
+const winH = {}, els = {}, cssVars = {};
 const grad = { addColorStop(){} };
 
 function makeCtx(){
@@ -89,8 +89,21 @@ function makeEl(id,dataset){
 }
 const loBolts = makeEl('lo_bolts',{gun:'bolts'});
 const loIon   = makeEl('lo_ion',{gun:'ion'});
+/* localStorage stub with a real Map, plus a switch to simulate blocked
+   storage (private browsing / disabled cookies) so the fail-soft path is
+   exercised rather than assumed. */
+const store = new Map();
+let storageBlocked = false;
+const localStorageStub = {
+  getItem:k=>store.has(k)?store.get(k):null,
+  setItem(k,v){ if(storageBlocked) throw new Error('blocked'); store.set(k,String(v)); },
+  removeItem(k){ store.delete(k); },
+  clear(){ store.clear(); },
+};
+
 const sandbox = {
   console,
+  get localStorage(){ if(storageBlocked) throw new Error('blocked'); return localStorageStub; },
   performance:{ now:()=>clock },
   requestAnimationFrame:cb=>{ rafCb=cb; },
   cancelAnimationFrame(){},
@@ -98,6 +111,7 @@ const sandbox = {
   addEventListener:(t,f)=>{ (winH[t]=winH[t]||[]).push(f); },
   document:{
     hidden:false,
+    documentElement:{ style:{ setProperty(k,v){ cssVars[k]=v; } } },
     getElementById:id=>els[id]||(els[id]=makeEl(id)),
     querySelectorAll:sel=>sel==='.lo'?[loBolts,loIon]:[],
     addEventListener(){},
@@ -121,6 +135,13 @@ if (process.env.MODULES) {
 }
 const ship = dw.ship, params = dw.params;
 const step = (n=1)=>{ for(let i=0;i<n;i++){ clock+=1000/60; const cb=rafCb; rafCb=null; cb(clock); } };
+/* Viewport changes must land on whichever object resize() actually reads:
+   the sandbox in bundle mode, globalThis in MODULES mode. */
+const setViewport=(w,h)=>{
+  sandbox.innerWidth=w; sandbox.innerHeight=h;
+  if(process.env.MODULES){ globalThis.innerWidth=w; globalThis.innerHeight=h; }
+  for(const f of winH.resize||[]) f({});
+};
 const key = (code,down=true)=>{ for(const f of winH[down?'keydown':'keyup']||[]) f({code,repeat:false,preventDefault(){},target:{tagName:'CANVAS'}}); };
 /* Soak loops can end with a key still held (their release frame falls past
    the loop bound), which silently leaks into later fixtures. Clear explicitly. */
@@ -779,6 +800,234 @@ T('M2 wallet stays finite', [dw.WALLET.haul,dw.WALLET.salvage,dw.WALLET.lifetime
 T('M2 wallet never negative', dw.WALLET.haul>=0 && dw.WALLET.salvage>=0);
 T('M2 enemies finite', dw.enemies.every(en=>['pos','vel','q'].every(k=>Object.values(en[k]).every(Number.isFinite))));
 T('M2 run phase is valid', ['board','inflight','resolved','extracted','ejected'].includes(dw.RUN.phase));
+
+/* ==================== HUD SCALING ==================== */
+T('VIEW.scale exists and is clamped', dw.VIEW.scale>=0.75 && dw.VIEW.scale<=2.2);
+T('HUD unit combines DPR and scale', Math.abs(dw.VIEW.u-dw.VIEW.DPR*dw.VIEW.scale)<1e-9);
+T('ui-scale pushed to CSS', cssVars['--ui-scale']!==undefined);
+{
+  const baseScale=dw.VIEW.scale;
+  setViewport(3840,2160);
+  T('4K raises UI scale', dw.VIEW.scale>baseScale);
+  T('4K scale clamps at 2.2', dw.VIEW.scale<=2.2);
+  T('CSS var tracks canvas scale', Math.abs(Number(cssVars['--ui-scale'])-dw.VIEW.scale)<1e-9);
+  setViewport(1000,600);
+  T('small viewport clamps at 0.75', dw.VIEW.scale===0.75);
+  T('HUD unit never zero', dw.VIEW.u>0);
+  setViewport(1280,720);
+  T('scale restored at 720p', Math.abs(dw.VIEW.scale-baseScale)<1e-9);
+}
+/* contrast hierarchy */
+T('UI palette exposes contrast tiers', !!(dw.UI.primary&&dw.UI.secondary&&dw.UI.muted));
+{
+  const lum=hex=>{
+    const c=hex.replace('#','');
+    const v=[0,2,4].map(i=>parseInt(c.slice(i,i+2),16)/255)
+      .map(x=>x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4));
+    return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2];
+  };
+  const ratio=(a,b)=>{const l1=lum(a),l2=lum(b);return (Math.max(l1,l2)+0.05)/(Math.min(l1,l2)+0.05);};
+  const bg='#050709';
+  T('primary text exceeds 12:1', ratio(dw.UI.primary,bg)>12);
+  T('secondary text exceeds 6:1', ratio(dw.UI.secondary,bg)>6);
+  T('muted text meets WCAG AA (4.5:1)', ratio(dw.UI.muted,bg)>=4.5);
+  T('hotkey hint meets AA', ratio(dw.UI.hint,bg)>=4.5);
+  T('weapon sublabel meets AA', ratio(dw.UI.sublabel,bg)>=4.5);
+  T('unallocated pip is visible against bg', ratio(dw.UI.pipOff,bg)>1.2);
+}
+
+/* ==================== DAMAGE INDICATORS ==================== */
+dw.resetHits(); reset(); params.darts=0; dw.resetCombat();
+Object.assign(ship.pos,{x:0,y:0,z:0}); Object.assign(ship.q,{w:1,x:0,y:0,z:0});
+T('no hits initially', dw.HITS.list.length===0);
+dw.noteHit(V(100,0,0),'kinetic',1);      // dead right
+T('hit recorded', dw.HITS.list.length===1);
+{
+  const h=dw.HITS.list[0];
+  T('bearing from the right maps to angle 0', Math.abs(h.ang)<0.02);
+  T('hit is not flagged behind', h.behind===false);
+  T('kind is kinetic', h.kind==='kinetic');
+}
+dw.resetHits();
+dw.noteHit(V(-100,0,0),'kinetic',1);     // dead left
+T('bearing from the left maps to ±pi', Math.abs(Math.abs(dw.HITS.list[0].ang)-Math.PI)<0.02);
+dw.resetHits();
+dw.noteHit(V(0,0,-100),'kinetic',1);     // dead ahead
+T('ahead hit flagged behind (camera looks +z)', dw.HITS.list[0].behind===true);
+dw.resetHits();
+dw.noteHit(V(0,0,100),'ion',1);          // directly behind
+T('rear ion hit is not behind-flagged', dw.HITS.list[0].behind===false);
+T('ion kind distinct from kinetic', dw.HITS.list[0].kind==='ion');
+T('damage kinds have distinct colours', dw.DAMAGE_KINDS.kinetic.color!==dw.DAMAGE_KINDS.ion.color);
+/* dead ahead/behind must not produce NaN */
+dw.resetHits();
+dw.noteHit(V(0,0,0.0001),'kinetic',1);
+T('degenerate bearing is finite', Number.isFinite(dw.HITS.list[0].ang));
+dw.resetHits();
+dw.noteHit(V(0,0,0),'kinetic',1);
+T('zero-distance hit is ignored', dw.HITS.list.length===0);
+/* merging */
+dw.resetHits();
+dw.noteHit(V(100,0,0),'kinetic',1);
+dw.noteHit(V(100,4,0),'kinetic',1);      // ~2.3deg apart, same sector
+T('near-identical bearings merge', dw.HITS.list.length===1);
+T('merge builds strength', dw.HITS.list[0].strength>1);
+dw.noteHit(V(0,100,0),'kinetic',1);      // 90deg away
+T('distant bearing does not merge', dw.HITS.list.length===2);
+dw.noteHit(V(100,0,0),'ion',1);
+T('different type does not merge', dw.HITS.list.length===3);
+/* decay */
+dw.resetHits();
+dw.noteHit(V(100,0,0),'kinetic',1);
+dw.updateHits(dw.HIT_LIFE*0.5);
+T('hit survives half its life', dw.HITS.list.length===1);
+dw.updateHits(dw.HIT_LIFE*0.6);
+T('hit expires after its lifetime', dw.HITS.list.length===0);
+dw.resetHits();
+dw.noteHit(V(100,0,0),'kinetic',1);
+dw.updateHits(0.3);
+dw.noteHit(V(100,2,0),'kinetic',1);
+T('merge refreshes lifetime', dw.HITS.list[0].t===0);
+/* clutter ceiling */
+dw.resetHits();
+for(let i=0;i<40;i++){const a=i/40*Math.PI*2;dw.noteHit(V(Math.cos(a)*100,Math.sin(a)*100,0),'kinetic',1);}
+T('hit ring is bounded', dw.HITS.list.length<=12);
+/* the indicator must track the ship frame, not the screen */
+dw.resetHits();
+dw.noteHit(V(100,0,0),'kinetic',1);
+const angBefore=dw.HITS.list[0].ang;
+ship.q=dw.qrot ? ship.q : ship.q;
+dw.steerToward(ship.q,V(0,0,1),0);      // no-op; bearing is stored, not recomputed
+T('stored bearing is stable (frame-local)', dw.HITS.list[0].ang===angBefore);
+/* real combat produces indicators */
+dw.resetHits(); reset(); params.darts=1; dw.resetCombat();
+Object.assign(ship.pos,{x:0,y:0,z:0});
+let sawHit=false;
+for(let i=0;i<60*20;i++){ ship.hull=dw.hullMax(); step(1); if(dw.HITS.list.length>0) sawHit=true; }
+T('incoming enemy fire raises indicators', sawHit);
+dw.resetHits(); params.darts=0; dw.resetCombat();
+
+/* ==================== CONTACT ROSTER ==================== */
+reset(); params.darts=3; dw.resetCombat();
+{
+  const rows=dw.contactRows();
+  T('roster lists every live contact', rows.length===3);
+  T('exactly one row selected', rows.filter(r=>r.selected).length===1);
+  T('roster carries distance', rows.every(r=>Number.isFinite(r.dist)&&r.dist>=0));
+  T('roster carries state', rows.every(r=>typeof r.state==='string'&&r.state.length));
+  const first=rows.findIndex(r=>r.selected);
+  dw.cycleTarget();
+  const rows2=dw.contactRows();
+  const second=rows2.findIndex(r=>r.selected);
+  T('TAB steps the highlight one row', second===(first+1)%rows.length);
+  T('roster order matches TAB traversal', rows2.map(r=>r.e.id).join()===rows.map(r=>r.e.id).join());
+  const e=rows2[second].e;
+  e.engines=0; e.state='disabled';
+  T('disabled contact is tagged DISABLED', dw.contactRows()[second].state==='DISABLED');
+  e.state='towed';
+  T('towed contact is tagged TOWED', dw.contactRows()[second].state==='TOWED');
+}
+params.darts=0; dw.resetCombat();
+T('empty pocket yields empty roster', dw.contactRows().length===0);
+/* bounty tagging */
+dw.resetContracts();
+const rc=dw.makeContract(2); rc.escorts=1;
+dw.acceptContract(rc); dw.jumpIn(rc);
+{
+  const rows=dw.contactRows();
+  T('bounty is tagged in the roster', rows.some(r=>r.state==='BOUNTY'));
+  T('roster includes escorts', rows.length>=2);
+}
+dw.resetContracts(); dw.resetClamp(); reset();
+
+/* ==================== SAVE PERSISTENCE ==================== */
+dw.wipeCareer();
+T('wipe clears the bank', dw.WALLET.salvage===0);
+T('save is available in the harness', dw.saveAvailable());
+dw.WALLET.salvage=1234; dw.WALLET.runs=7; dw.WALLET.ejects=2;
+dw.owned.clampServo=2;
+T('save writes', dw.saveCareer());
+T('save key present', store.has(dw.SAVE_KEY));
+{
+  const blob=JSON.parse(store.get(dw.SAVE_KEY));
+  T('save is versioned', blob.version===1);
+  T('save stores bank and upgrades', blob.wallet.salvage===1234 && blob.owned.clampServo===2);
+  T('save stores the lien ledger', !!blob.lien && typeof blob.lien.principal==='number');
+  T('save never stores the volatile haul', blob.wallet.haul===undefined);
+}
+/* round trip: wipe in-memory state, then restore the blob wipe deleted */
+const savedBlob=store.get(dw.SAVE_KEY);
+dw.wipeCareer();
+T('wipe reset before load', dw.WALLET.salvage===0 && dw.owned.clampServo===0);
+T('wipe also clears storage', !store.has(dw.SAVE_KEY));
+store.set(dw.SAVE_KEY,savedBlob);
+T('load restores the career', dw.loadCareer());
+T('bank restored', dw.WALLET.salvage===1234);
+T('upgrades restored', dw.owned.clampServo===2);
+T('stats restored', dw.WALLET.runs===7 && dw.WALLET.ejects===2);
+T('haul is NOT restored', dw.WALLET.haul===0);
+T('load reports loaded', dw.SAVE.lastLoad==='loaded');
+/* banking persists automatically */
+dw.wipeCareer();
+dw.earn(500); dw.bankHaul();
+T('banking auto-saves', JSON.parse(store.get(dw.SAVE_KEY)).wallet.salvage===500);
+/* eject persists */
+dw.earn(900); dw.ejectPenalty();
+{
+  const blob=JSON.parse(store.get(dw.SAVE_KEY));
+  T('eject auto-saves the loss', blob.wallet.ejects===1 && blob.wallet.lost===900);
+  T('eject keeps the banked 500', blob.wallet.salvage===500);
+}
+/* purchase persists */
+dw.WALLET.salvage=5000; dw.buyUpgrade('towWinch');
+T('purchase auto-saves', JSON.parse(store.get(dw.SAVE_KEY)).owned.towWinch===1);
+/* corrupt / foreign / hostile saves must not brick the game */
+dw.wipeCareer();
+store.set(dw.SAVE_KEY,'{not json');
+T('corrupt save does not throw', dw.loadCareer()===false);
+T('corrupt save is reported', dw.SAVE.lastLoad==='corrupt');
+T('corrupt save leaves a usable career', dw.WALLET.salvage===0 && dw.hullMax()===100);
+store.set(dw.SAVE_KEY,JSON.stringify({version:99,wallet:{salvage:999}}));
+T('future version is refused', dw.loadCareer()===false);
+T('version mismatch reported', dw.SAVE.lastLoad==='version');
+store.set(dw.SAVE_KEY,JSON.stringify({version:1,wallet:{salvage:'NaN',runs:-5},owned:{clampServo:99,hullPlate:-3}}));
+T('hostile save loads without throwing', dw.loadCareer());
+T('NaN credits are sanitised', Number.isFinite(dw.WALLET.salvage) && dw.WALLET.salvage===0);
+T('negative stats are clamped', dw.WALLET.runs===0);
+T('upgrade levels are clamped to max', dw.owned.clampServo===dw.UPGRADES.clampServo.max);
+T('negative upgrade clamped to zero', dw.owned.hullPlate===0);
+T('hull max stays finite after hostile save', Number.isFinite(dw.hullMax()) && dw.hullMax()>=100);
+/* blocked storage */
+dw.wipeCareer();
+storageBlocked=true;
+T('blocked storage is detected', dw.saveAvailable()===false);
+T('blocked save returns false, not a throw', dw.saveCareer()===false);
+T('blocked load returns false, not a throw', dw.loadCareer()===false);
+dw.WALLET.salvage=777; dw.earn(100); dw.bankHaul();
+T('game still runs with storage blocked', dw.WALLET.salvage===877);
+storageBlocked=false;
+dw.wipeCareer();
+T('fresh career reported when no save exists', dw.loadCareer()===false && dw.SAVE.lastLoad==='fresh');
+/* lien ledger scaffolding */
+T('lien holder has a corporate identity', /HALYARD/.test(dw.LIEN.holder) && dw.LIEN.tagline.length>0);
+T('lien tiers escalate', dw.LIEN_TIERS.length===5);
+T('lien tier labels are distinct', new Set(dw.LIEN_TIERS.map(t=>t.label)).size===5);
+T('career summary is coherent', (()=>{const s=dw.careerSummary();
+  return Number.isFinite(s.bank)&&Number.isFinite(s.hullMax)&&typeof s.lienTier==='string';})());
+
+/* ---- HUD render soak at three viewport sizes ---- */
+reset(); params.darts=2; dw.resetCombat();
+dw.resetContracts();
+const hc=dw.makeContract(2); dw.acceptContract(hc); dw.jumpIn(hc);
+for(const [w,h] of [[1000,600],[1280,720],[3840,2160]]){
+  setViewport(w,h);
+  dw.noteHit(V(ship.pos.x+100,ship.pos.y,ship.pos.z),'kinetic',1);
+  dw.noteHit(V(ship.pos.x-80,ship.pos.y+40,ship.pos.z),'ion',1);
+  for(let i=0;i<90;i++) step(1);
+  T('HUD renders at '+w+'x'+h, finite());
+}
+setViewport(1280,720);
+dw.resetContracts(); dw.resetClamp(); dw.resetHits(); params.darts=0; dw.resetCombat();
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

@@ -8,7 +8,12 @@ import { debris, enemies, enginePos, resetCombat, shots } from './combat.js';
 
 export const VIEW = {
   W:1280, H:720, DPR:1, focal:500, vignette:null,
-  camB:null, camPos:null, shX:0, shY:0,
+  camB:null, camPos:null, shX:0, shY:0, u:1,
+  /* Unified UI scale. Canvas HUD and DOM overlays both read this so the
+     contract board and the reticle grow together from 720p to 4K.
+     Note it is derived from CSS height, not device pixels — otherwise a
+     retina laptop would double-scale text that DPR already handles. */
+  scale:1, uiScale:1,
 };
 
 export const canvas=document.getElementById('game');
@@ -19,6 +24,17 @@ export function resize(){
   VIEW.DPR=Math.min(window.devicePixelRatio||1,1.75);
   VIEW.W=Math.floor(window.innerWidth*VIEW.DPR); VIEW.H=Math.floor(window.innerHeight*VIEW.DPR);
   canvas.width=VIEW.W; canvas.height=VIEW.H;
+  /* Scale from CSS pixels so DPR and uiScale stay independent: DPR handles
+     crispness, uiScale handles layout size. */
+  const cssH=window.innerHeight||720;
+  VIEW.scale=Math.max(0.75,Math.min(2.2,cssH/900));
+  VIEW.uiScale=VIEW.scale;
+  /* u = the HUD layout unit. Every HUD offset/radius/line width is expressed
+     in u so one factor moves the whole overlay; DPR alone keeps the world
+     projection crisp without inflating the UI on retina. */
+  VIEW.u=VIEW.DPR*VIEW.scale;
+  if(typeof document!=='undefined'&&document.documentElement&&document.documentElement.style)
+    document.documentElement.style.setProperty('--ui-scale',String(VIEW.scale));
   VIEW.vignette=ctx.createRadialGradient(VIEW.W/2,VIEW.H/2,Math.min(VIEW.W,VIEW.H)*0.38,VIEW.W/2,VIEW.H/2,Math.max(VIEW.W,VIEW.H)*0.72);
   VIEW.vignette.addColorStop(0,'rgba(0,0,0,0)'); VIEW.vignette.addColorStop(1,'rgba(0,0,0,0.55)');
 }
@@ -96,6 +112,13 @@ export function bucketSeg(x1,y1,x2,y2,color,w,a){
   b.segs.push(x1,y1,x2,y2);
 }
 
+/* HUD strokes scale with the UI unit; world wireframe stays on DPR so the
+   scene's line weight is a rendering choice, not a layout one. Same bucket,
+   so HUD and world segments still batch and glow identically. */
+export function hudSeg(x1,y1,x2,y2,color,w,a){
+  bucketSeg(x1,y1,x2,y2,color,w*(VIEW.scale||1),a);
+}
+
 export function flushBuckets(){
   ctx.globalCompositeOperation='lighter';
   ctx.lineCap='round';
@@ -111,12 +134,13 @@ export function flushBuckets(){
   ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
 }
 
-export function vtext(str,x,y,size,color,alpha,align){
+export function vtext(str,x,y,size,color,alpha,align,weight){
   if(alpha<=0.01)return;
-  ctx.font=(size*VIEW.DPR)+'px ui-monospace,Menlo,Consolas,monospace';
+  const px=Math.max(1,Math.round(size*(VIEW.u||VIEW.DPR)));
+  ctx.font=(weight?weight+' ':'')+px+'px ui-monospace,Menlo,Consolas,monospace';
   ctx.textAlign=align||'left'; ctx.textBaseline='middle';
   ctx.globalAlpha=alpha; ctx.fillStyle=color;
-  ctx.shadowColor=color; ctx.shadowBlur=7*VIEW.DPR;
+  ctx.shadowColor=color; ctx.shadowBlur=7*(VIEW.u||VIEW.DPR);
   ctx.fillText(str,x,y);
   ctx.shadowBlur=0; ctx.globalAlpha=1;
 }

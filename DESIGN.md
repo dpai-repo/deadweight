@@ -271,19 +271,100 @@ modifier hooks; HUD theme as palette/frame config. Additive later.
   whoosh, square-blip lasers, filtered-noise + sine-drop impacts,
   detuned boot chime. Zero assets.
 
+## 9b. HUD readability pass (built, 326/326 tests)
+
+Implemented alongside the M2 playtest; brief values were treated as
+suggestions and tuned against the actual background.
+
+- **Resolution scaling.** `VIEW.scale = clamp(innerHeight/900, 0.75, 2.2)`,
+  synced to CSS `--ui-scale` on resize. Canvas text/reticle/margins scale
+  via `VIEW.u = DPR × scale`; `hudSeg()` scales HUD stroke widths
+  (`max(1, w×scale)`) while world strokes stay DPR-only. DOM overlays are
+  all `rem` on `html{font-size:calc(16px × var(--ui-scale))}` — canvas and
+  DOM scale identically. Scale comes from CSS height, **not** `VIEW.H`
+  (device pixels would double-scale on retina).
+- **Phosphor contrast hierarchy** vs `#050709`, all ratios measured and
+  asserted in tests: primary `#e6f4f8` (17.9:1), secondary `#94aab5`
+  (8.3:1), sublabel `#8ba3b0` (7.7:1), hint `#6e8694` (5.3:1), **muted
+  floor `#6b8290` (5.0:1)** — the brief's `#647a87` measured 4.49:1
+  against the real background (it was AA only vs pure black) and was
+  rejected. Structural `#1e3a4a` is for lines/tracks only, never text.
+  Threat `#ff4d4d` / impact `#ff9e2c`.
+- **Directional damage indicators** (`src/damage.js`). Attacker vector
+  walked back along shot velocity, projected into the **body frame**
+  (basis r/u/f), screen angle `atan2(-ly, lx)`; hits from behind draw at
+  1.10× radius with an inner tick instead of flipping ambiguously.
+  Curved chevron on the reticle ring at `110 × VIEW.u`; kinetic
+  crimson/amber, ion cyan/violet pulsing at 34 rad/s, crashes crimson.
+  0.65s linear fade; hits within 15° merge (+0.35 strength, cap 2.5);
+  max 12 arcs. Zero-distance hits ignored.
+- **CONTACTS roster** — upper-left under KILLS/DISABLED/CAPTURED.
+  `[INDEX] CALLSIGN · DIST · STATE` rows; selected row gets `▶`, primary
+  text and a `rgba(56,189,248,0.14)` fill; badges: cyan DISABLED, muted
+  DEAD ONLY, crimson when firing on you, plus BOUNTY/TOWED tags.
+  **Row order is TAB traversal order** (same sort), so the number you
+  read is the number of TABs away.
+- **Targeted polish.** Splash decluttered — secondary binds (pips, J,
+  B, T, R/M/H) live in the `[H]` overlay. Unallocated power pips are
+  filled `#263844` with `#4e6e82` stroke (visible, not holes). Weapon
+  title bold ~1.15rem, sublabel `#8ba3b0`, heat track `#385060` visible
+  at 0%. Hotkey reminder ≥ `11px × scale` in `#6e8694`.
+
+## 9c. Career persistence (built)
+
+`src/save.js`, key `deadweight.career.v1`, version 1. Persists BANK
+(salvage/lifetime/lost/ejects/runs), owned upgrades, lien state and
+prefs — **never `WALLET.haul`**: an unextracted haul dies with the run,
+closing the browser can't launder it. Written on every buy/bank/eject.
+All loaded numbers are clamped (`num()`: NaN→0, negatives→0, upgrade
+levels→max); corrupt/version-mismatched/blocked storage degrades to a
+fresh career with a status line on the board (CAREER RESTORED / SAVED /
+STORAGE UNAVAILABLE). The board shows the lien holder, balance and
+delinquency tier so the debt is always visible.
+
+## 9d. The lien arc (agreed design, not yet built)
+
+**HALYARD ACCEPTANCE** — "Your future, secured." — financed the starter
+tug at 12,000cr principal. Five tiers: current → late → delinquent →
+recovery → repossession.
+
+- **Ion = charge, not health.** `ION` charge 0→1; SHD pips bleed it;
+  full charge stalls the thrusters (momentum kept, RCS obeys the
+  existing per-hull interlock), ENG pips shorten the reboot. **Stun-lock
+  is the failure mode to design against:** post-reboot immunity window,
+  diminishing charge on repeat hits, cap on simultaneous ion platforms.
+- **Repo squads** may intervene in *normal contracts* when the player's
+  haul is worth more to them than the contract pays — the debt follows
+  you into work. Repo tug ~105 u/s: clean (120) escapes, stock tow (84)
+  gets caught, max-winch (102) barely loses, clean + 4 ENG (142) is
+  comfortable. Fairness rules: never spawn on top of the player,
+  guaranteed sensor warning, never dispatch while the player is
+  dead-stick, always leave an out. **Repossession ≠ death:** lose the
+  haul *and one financed upgrade*. Needs a death-spiral floor so a
+  stripped player can still earn back.
+- **Payoff → trade-in.** Clearing the lien unlocks a trade-in offer on
+  a new hull — written as dental-clinic-meets-shady-used-car-dealer
+  copy. This is the progression route into the 4-hull roster (M4) as
+  stakes intensify.
+- The named recovery agent shares machinery with the M3 bounty aces
+  (callsign, silhouette, one gimmick) — build once, use twice.
+
 ## 10. Technical architecture
 
 ### Source layout (modularised after M1)
 
-The M1 monolith (~67KB, 1,500 lines) was split into **11 ES modules** so a
-change costs one small file read instead of the whole game. See `README.md`
-for the full workflow.
+The M1 monolith (~67KB, 1,500 lines) was split into ES modules — now
+**18** after M2 + the HUD/save pass — so a change costs one small file
+read instead of the whole game. See `README.md` for the full workflow.
 
 ```
-math → config → state → world → audio → barks → combat → render → hud → ui → main
+math → config → state → world → audio → barks → power → economy → save
+     → contracts → combat → clamp → damage → render → hud → ui → board → main
 ```
 
-- `src/*.js` — sources. Acyclic graph; `main.js` owns all DOM/event wiring so
+- `src/*.js` — sources. One intentional cycle: `save ↔ economy`, safe
+  because neither touches the other at module top level (function-body
+  calls only). `main.js` owns all DOM/event wiring so
   `ui` never imports `main` (avoids ES-module TDZ traps).
 - Shared mutable scalars live in exported containers — `S` (sim), `VIEW`
   (camera), `C` (combat), `I` (input) — because ES imports are read-only
@@ -377,6 +458,10 @@ math → config → state → world → audio → barks → combat → render �
   - **Pilot playtest: approved.** "Capture mechanic feels good, and the turn
     rate suffers accordingly when clamped"; contract system approved and
     generative of further ideas.
+- **M2.5 — HUD readability + persistence ✅ (built, 326/326 tests).**
+  Resolution scaling, measured WCAG contrast hierarchy, directional
+  damage arcs, CONTACTS roster in TAB order, splash declutter, career
+  save/restore with lien display on the board. See §9b–9d.
 - **M3 — the world.** *Next.*
   - **Aces.** Procedural HVT: callsign, unique silhouette, one behaviour
     gimmick (kiter / drifter / flicker-cloak / escort commander). Currently

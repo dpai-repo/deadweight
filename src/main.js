@@ -1,7 +1,7 @@
 /* Bootstrap: engage, reset, flight update, main loop, debug hooks. */
 
 import { Q, V, clamp, lerp, qint, qrot, rand, vadd, vdot, vlen, vnorm, vscale, vsub } from './math.js';
-import { ACCEL, BARKS, BOOSTSPD, BOOST_ACCEL, BRAKE, DECEL, HULLS, MAXSPD, WEAPONS } from './config.js';
+import { ACCEL, BARKS, BOOSTSPD, BOOST_ACCEL, BRAKE, DECEL, HULLS, MAXSPD, UI, WEAPONS } from './config.js';
 import { S, basis, cornerSpeed, params, rcsLimit, rcsLocked, ship, strafeAuthority, turnFactor } from './state.js';
 import { BOUNDARY, DUST_H, buoys, dust, planet, rocks, stars, wreck } from './world.js';
 import { audioFrame, initAudio, thud, timers, toggleMute } from './audio.js';
@@ -16,6 +16,9 @@ import { WALLET, UPGRADES, owned, upgradeCost, canBuy, buyUpgrade, earn, bankHau
 import { BOARD, CONTRACT_TYPES, RUN, makeContract, generateBoard, acceptContract, contractType, captureAllowed, inFlight, resolveBounty, creditSalvage, extract, failRun, returnToBoard, resetContracts } from './contracts.js';
 import { CLASSES, spawnContract, spawnEnemy } from './combat.js';
 import { setBoardActions, bindBoard, boardVisible, hideBoard, launchSelected, moveSelection, selectOffer, selectedContract, acceptSelected, showBoard, syncBoard } from './board.js';
+import { HITS, noteHit, renderHits, resetHits, updateHits, DAMAGE_KINDS, HIT_LIFE, MERGE_DEG } from './damage.js';
+import { LIEN, LIEN_TIERS, SAVE, careerSummary, loadCareer, persist, saveAvailable, saveCareer, serialize, applySave, wipeCareer, SAVE_KEY } from './save.js';
+import { contactRows } from './hud.js';
 
 ;
 
@@ -65,6 +68,18 @@ window.addEventListener('mouseup',()=>{C.firing=false;});
 window.addEventListener('blur',()=>{C.firing=false;for(const k in keys)keys[k]=false;});
 
 document.getElementById('engage').addEventListener('click',engage);
+
+/* Load the career before the board renders, so bank/upgrades are correct on
+   the first frame. Fail-soft: a blocked or corrupt save starts a fresh
+   career rather than throwing. */
+saveAvailable();
+loadCareer();
+if(SAVE.lastLoad==='loaded')
+  bark('Career restored. '+WALLET.salvage+' cr banked. The lien remembers.','restore',0);
+else if(SAVE.lastLoad==='corrupt')
+  bark('Career record unreadable. Starting a fresh ledger. Regrettable.','badsave',0);
+else if(SAVE.lastLoad==='blocked')
+  bark('Storage unavailable. This career will not survive the session.','nosave',0);
 
 setBootHandler(()=>{ openBoard(); });
 setBoardActions({
@@ -231,6 +246,7 @@ export function update(dt){
         ship.vel=vsub(ship.vel,vscale(n,vn*1.35));
         const impact=-vn;
         if(impact>6){
+          noteHit(center,'crash',Math.min(2.5,impact/18));
           ship.hull=clamp(ship.hull-Math.max(4,impact*0.55)*pm.resist,0,hullMax());
           ship.lastHit=S.simT; S.glitchT=Math.max(S.glitchT,0.22); S.shake=Math.min(S.shake+impact*0.12,14);
           thud(); hitSomething=true;
@@ -273,6 +289,7 @@ export function update(dt){
 
   updateCombat(dt);
   updateClamp(dt,!!keys.KeyC);
+  updateHits(dt);
   if(RUN.phase==='resolved')bark(BARKS.extractPrompt,'extractPrompt',18);
   if(WALLET.haul>0&&ship.hull<hullMax()*0.35)bark(BARKS.needExtract,'needExtract',22);
 
@@ -440,6 +457,9 @@ window.__dw={
   CLASSES,spawnEnemy,spawnContract,C,
   jumpIn,openBoard,tryExtract,canExtract,doEject,nearestBuoy,EXTRACT_RANGE,
   showBoard,hideBoard,boardVisible,selectOffer,moveSelection,selectedContract,acceptSelected,launchSelected,syncBoard,
+  HITS,noteHit,updateHits,resetHits,renderHits,DAMAGE_KINDS,HIT_LIFE,MERGE_DEG,
+  LIEN,LIEN_TIERS,SAVE,SAVE_KEY,saveCareer,loadCareer,serialize,applySave,wipeCareer,careerSummary,saveAvailable,persist,
+  contactRows,UI,VIEW,
   get state(){return S.state;},
   get kills(){return C.kills;},
   get disabledCount(){return C.disabledCount;},

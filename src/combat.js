@@ -9,6 +9,7 @@ import { bark } from './barks.js';
 import { powerMods } from './power.js';
 import { hullMax, upgradeMods } from './economy.js';
 import { creditSalvage, resolveBounty, RUN } from './contracts.js';
+import { noteHit } from './damage.js';
 
 export const C = {
   kills:0, disabledCount:0, targetId:null, nextId:1,
@@ -310,6 +311,10 @@ export function updateCombat(dt){
     }else{
       const t=segSphere(s.prev,s.pos,ship.pos,5.5);
       if(t>=0){
+        /* bearing from the shot's origin, walked back along its velocity so
+           the arc points at the shooter rather than at the impact point */
+        const from=vsub(s.pos,vscale(vnorm(s.vel),120));
+        noteHit(from,s.kind==='eion'?'ion':'kinetic',(s.dmg??7)/7);
         ship.hull=clamp(ship.hull-(s.dmg??7)*powerMods().resist,0,hullMax()); ship.lastHit=S.simT;
         S.glitchT=Math.max(S.glitchT,0.18); S.shake=Math.min(S.shake+3,12);
         thud(); consumed=true;

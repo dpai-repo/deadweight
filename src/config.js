@@ -26,6 +26,37 @@ export const WEAPONS={
 
 export const MAXSPD=120, BOOSTSPD=220, ACCEL=42, DECEL=60, BRAKE=150, BOOST_ACCEL=160;
 
+/* Phosphor contrast hierarchy. Tuned to the existing CRT palette rather than
+   the raw brief values: the game renders additively ('lighter') over black,
+   so perceived brightness runs hotter than a normal DOM swatch. Ratios are
+   against the #050709 panel background.
+
+   primary   ~16:1  active targets, headers, primary metrics
+   secondary ~8:1   keybind text, contract summaries, inactive labels
+   muted     ~5.0:1 flavour/subtext — WCAG AA floor, never below this
+                    (#647a87 from the brief measures 4.49:1 vs #050709, just
+                     under AA; nudged to #6b8290 so the floor actually holds)
+   structure        wireframe, borders, dividers (not text)
+   threat/ion       damage arcs, warnings */
+export const UI={
+  primary:'#e6f4f8',
+  secondary:'#94aab5',
+  muted:'#6b8290',
+  hint:'#6e8694',
+  sublabel:'#8ba3b0',
+  structure:'#1e3a4a',
+  pipOff:'#263844',
+  pipEdge:'#4e6e82',
+  track:'#385060',
+  threat:'#ff4d4d',
+  impact:'#ff9e2c',
+  ion:'#38bdf8',
+  ionPulse:'#a855f7',
+  rowFill:'rgba(56,189,248,0.14)',
+  // legacy accents kept — class colours are a game language, not chrome
+  cyan:'#59e6ff', dim:'#1e5f6e', amber:'#ffb347', green:'#7dffa8', red:'#ff5a5a',
+};
+
 export const BARKS={
   boot:'Hardlight array at 61 percent. Within tolerance. Mine, not yours.',
   boost:'Afterburner lit. Do not tell the insurer.',

@@ -10,6 +10,7 @@ import { S } from './state.js';
 import { BOARD, CONTRACT_TYPES, RUN, acceptContract, generateBoard, returnToBoard } from './contracts.js';
 import { UPGRADES, WALLET, buyUpgrade, canBuy, owned, upgradeCost } from './economy.js';
 import { bark } from './barks.js';
+import { LIEN, LIEN_TIERS, SAVE } from './save.js';
 
 const actions = { launch: () => {}, continueRun: () => {} };
 export function setBoardActions(a) { Object.assign(actions, a); }
@@ -130,6 +131,22 @@ export function syncBoard() {
   }
   const stats = $('b_stats');
   if (stats) stats.textContent = `RUNS ${WALLET.runs} · EJECTS ${WALLET.ejects} · LOST ${WALLET.lost} cr`;
+
+  const lien = $('b_lien');
+  if (lien) {
+    const t = LIEN_TIERS[LIEN.tier];
+    const owed = Math.max(0, LIEN.principal - LIEN.paid);
+    lien.innerHTML = `<span class="lholder">${LIEN.holder}</span>`
+      + `<span class="ltag">${LIEN.tagline}</span>`
+      + `<span class="lbal">BALANCE ${owed} cr · <b class="${LIEN.tier ? 'amb' : 'grn'}">${t.label}</b></span>`;
+  }
+  const saved = $('b_saved');
+  if (saved) {
+    saved.textContent = SAVE.available
+      ? (SAVE.lastLoad === 'loaded' ? 'CAREER RESTORED' : 'CAREER SAVED')
+      : 'STORAGE UNAVAILABLE — SESSION ONLY';
+    saved.className = SAVE.available ? 'dim' : 'amb';
+  }
 
   // loadout selection mirrors the in-flight gun
   el.querySelectorAll('.lo').forEach(o => o.classList.toggle('sel', o.dataset.gun === S.loadout));

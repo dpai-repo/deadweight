@@ -9,6 +9,7 @@
 import { BARKS } from './config.js';
 import { bark } from './barks.js';
 import { blip } from './audio.js';
+import { persist } from './save.js';
 
 export const WALLET = {
   haul: 0,        // at risk this run
@@ -71,6 +72,7 @@ export function buyUpgrade(key) {
   owned[key]++;
   blip(880, 0.10, 0.05, 'sine'); blip(1320, 0.16, 0.04, 'sine');
   bark(UPGRADES[key].name + ' fitted. ' + UPGRADES[key].blurb, 'buy', 0);
+  persist('buy');
   return true;
 }
 
@@ -89,6 +91,7 @@ export function bankHaul() {
   WALLET.haul = 0;
   WALLET.runs++;
   if (n > 0) { blip(660, 0.12, 0.05, 'sine'); blip(990, 0.20, 0.05, 'sine'); }
+  persist('bank');
   return n;
 }
 
@@ -100,6 +103,7 @@ export function ejectPenalty() {
   WALLET.ejects++;
   bark(BARKS.eject, 'eject', 0);
   blip(200, 0.4, 0.06, 'sawtooth');
+  persist('eject');
   return n;
 }
 
