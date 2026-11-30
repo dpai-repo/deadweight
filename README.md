@@ -47,6 +47,22 @@ sudo ./deploy.sh --rollback           # undo the last deploy
 Pulls, rebuilds, tests, backs up, installs, verifies checksum. Full guide
 including web-server config and troubleshooting: **[DEPLOY.md](DEPLOY.md)**.
 
+### Git identity after a workspace recovery
+
+A restored `.git` directory does not preserve the repository-local author
+configuration. **Before making the first commit after recovery**, restore the
+GitHub credential and run:
+
+```bash
+node tools/git-identity.mjs          # verify token owner; set repo-local identity
+node tools/git-identity.mjs --check  # fail if the local identity does not match
+```
+
+The helper checks the authenticated account against the `origin` repository
+owner and configures GitHub's ID-based private noreply email. It never changes
+global Git configuration and never prints the token. Authentication alone does
+not determine commit authorship; do not substitute a guessed username/email.
+
 ---
 
 ## Architecture
