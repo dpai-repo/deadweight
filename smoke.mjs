@@ -1015,6 +1015,36 @@ T('lien tier labels are distinct', new Set(dw.LIEN_TIERS.map(t=>t.label)).size==
 T('career summary is coherent', (()=>{const s=dw.careerSummary();
   return Number.isFinite(s.bank)&&Number.isFinite(s.hullMax)&&typeof s.lienTier==='string';})());
 
+/* ---- mouse reticle tracks the cursor at any uiScale ----
+   Regression: reticle position was multiplied by VIEW.u (DPR×scale)
+   instead of DPR, so it slid off the cursor — worse toward the
+   bottom-right and at large windows. Position is CSS×DPR; only the
+   reticle's radius scales with u. */
+for(const [w,h] of [[1000,600],[1280,720],[3840,2160]]){
+  setViewport(w,h);
+  dw.I.mouseX=w*0.78; dw.I.mouseY=h*0.8; ship.mouseIn=true;
+  /* renderHUD flushes buckets internally; archive segs at each flush */
+  const captured=[];
+  const realClear=dw.buckets.clear.bind(dw.buckets);
+  dw.buckets.clear=()=>{ for(const b of dw.buckets.values()) captured.push({color:b.color,segs:b.segs.slice()}); realClear(); };
+  dw.renderHUD();
+  dw.buckets.clear=realClear;
+  const ex=dw.I.mouseX*dw.VIEW.DPR, ey=dw.I.mouseY*dw.VIEW.DPR;
+  const tol=14*dw.VIEW.u;
+  let near=0, sx=0, sy=0, n=0;
+  for(const b of captured){
+    if(b.color!==dw.UI.cyan)continue;
+    for(let i=0;i<b.segs.length;i+=4){
+      const d1=Math.hypot(b.segs[i]-ex,b.segs[i+1]-ey), d2=Math.hypot(b.segs[i+2]-ex,b.segs[i+3]-ey);
+      if(d1<=tol&&d2<=tol){near++;sx+=(b.segs[i]+b.segs[i+2])/2;sy+=(b.segs[i+1]+b.segs[i+3])/2;n++;}
+    }
+  }
+  T('reticle drawn at cursor '+w+'x'+h, near>=10);
+  T('reticle centroid on cursor '+w+'x'+h, n>0 && Math.hypot(sx/n-ex,sy/n-ey)<2*Math.max(dw.VIEW.u,dw.VIEW.DPR));
+}
+ship.mouseIn=false;
+setViewport(1280,720);
+
 /* ---- HUD render soak at three viewport sizes ---- */
 reset(); params.darts=2; dw.resetCombat();
 dw.resetContracts();

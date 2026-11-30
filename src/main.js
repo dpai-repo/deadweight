@@ -7,7 +7,7 @@ import { BOUNDARY, DUST_H, buoys, dust, planet, rocks, stars, wreck } from './wo
 import { audioFrame, initAudio, thud, timers, toggleMute } from './audio.js';
 import { bark, barkState } from './barks.js';
 import { C, currentTarget, cycleTarget, debris, enemies, enginePos, killDart, leadTime, resetCombat, segSphere, shots, spawnDart, steerToward, updateCombat } from './combat.js';
-import { NEAR, VIEW, bucketSeg, canvas, ctx, drawSolid, drawWire, flushBuckets, proj, renderBoot, renderCockpit, renderCombat, renderEngageBackdrop, seg3, setBootHandler, toCam, vtext } from './render.js';
+import { NEAR, VIEW, bucketSeg, buckets, canvas, ctx, drawSolid, drawWire, flushBuckets, proj, renderBoot, renderCockpit, renderCombat, renderEngageBackdrop, seg3, setBootHandler, toCam, vtext } from './render.js';
 import { renderHUD } from './hud.js';
 import { I, keys, swapGun, toggleHelp, togglePanel } from './ui.js';
 import { CLAMP, CLAMP_RANGE, CLAMP_SPEED, CLAMP_TIME, TOW_DIST, clampInfo, clampTime, releaseTow, resetClamp, towPenalty, towing, updateClamp } from './clamp.js';
@@ -459,7 +459,7 @@ window.__dw={
   showBoard,hideBoard,boardVisible,selectOffer,moveSelection,selectedContract,acceptSelected,launchSelected,syncBoard,
   HITS,noteHit,updateHits,resetHits,renderHits,DAMAGE_KINDS,HIT_LIFE,MERGE_DEG,
   LIEN,LIEN_TIERS,SAVE,SAVE_KEY,saveCareer,loadCareer,serialize,applySave,wipeCareer,careerSummary,saveAvailable,persist,
-  contactRows,UI,VIEW,
+  contactRows,UI,VIEW,renderHUD,I,buckets,
   get state(){return S.state;},
   get kills(){return C.kills;},
   get disabledCount(){return C.disabledCount;},

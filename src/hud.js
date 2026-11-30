@@ -277,7 +277,11 @@ export function renderHUD(){
 
   /* mouse reticle (turn command) */
   if(ship.mouseIn){
-    const rx=I.mouseX*VIEW.u+VIEW.shX, ry=I.mouseY*VIEW.u+VIEW.shY, rr=10*VIEW.u;
+    /* Mouse coords are CSS px; the backing store is CSS×DPR. Do NOT use
+       VIEW.u here — the extra uiScale factor would slide the reticle off
+       the cursor (worse the further right/down, worse at large uiScale).
+       Only the reticle's SIZE scales with u. */
+    const rx=I.mouseX*VIEW.DPR+VIEW.shX, ry=I.mouseY*VIEW.DPR+VIEW.shY, rr=10*VIEW.u;
     const n=10;
     for(let i=0;i<n;i++){
       const a1=(i/n)*Math.PI*2, a2=((i+0.55)/n)*Math.PI*2;
