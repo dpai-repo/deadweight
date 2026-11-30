@@ -344,7 +344,7 @@ math → config → state → world → audio → barks → combat → render �
   interlock with its own excuse, DARTS 0–3 practice slider.
   *Acceptance: the first merge feels like a dogfight, not target practice.*
   **Awaiting pilot playtest.**
-- **M2 — the loop.** *In progress on branch `m2-clamp`.*
+- **M2 — the loop ✅ (built, 234/234 tests, playtest-approved).**
   - **✅ Clamp + tow (built, 120/120 tests).** Hold `C` for 4s on a DISABLED
     hulk within 48m with relative speed <26 u/s. Channel collapses if you
     drift out, overspeed, or light the burner. Success → hulk towed 30m
@@ -374,10 +374,26 @@ math → config → state → world → audio → barks → combat → render �
       and ring platform (yellow, area denial anchored to a *point*, not a
       ship — a 26 u/s turret cannot shadow a 100 u/s bounty).
     - **RUNNER** modifier: bounty flees below 35% hull.
-  - *Awaiting pilot playtest.*
-- **M3 — the world.** Aces + threat budgets, signature modules,
-  capture-alive polish, audio/juice pass, (stretch) capital-ship contract.
-- **Later:** 4 ships / 4 pilots, station pockets, lien progression arc.
+  - **Pilot playtest: approved.** "Capture mechanic feels good, and the turn
+    rate suffers accordingly when clamped"; contract system approved and
+    generative of further ideas.
+- **M3 — the world.** *Next.*
+  - **Aces.** Procedural HVT: callsign, unique silhouette, one behaviour
+    gimmick (kiter / drifter / flicker-cloak / escort commander). Currently
+    every bounty is a tougher dart with a name — authored feel is missing.
+  - **Threat budgets.** Risk tier = points spent on a mix (darts cheap,
+    gunships mid, rings premium) instead of today's `escorts` counter.
+  - **Signature modules.** WANTED ALIVE captured alive drops the ace's own
+    module with rolled quality; killed pays generic scrap. This is the
+    loot-table payoff the contract type already promises but doesn't deliver.
+  - **Derelict/crate loot.** Random tables on scenery, not on aces, so aces
+    stay authored rather than slot-machine.
+  - Capture-alive polish, audio/juice pass.
+  - (stretch) capital-ship contract setpiece.
+- **M4 — the roster.** 4 ships / 4 pilots. The per-hull RCS interlock
+  reasons are already written and data-driven; hulls need real stat
+  differences and their own cockpits.
+- **Later:** station pockets, lien progression arc, vertical RCS.
 
 ## 12. Open questions
 
@@ -412,3 +428,13 @@ math → config → state → world → audio → barks → combat → render �
   attack runs at 430m, 4-round bursts. Respawn 3.5s, hulk recovery 22s.
   Default DARTS=1 for the first kill; slider to 3 for furball readability
   testing. 96/96 checks.
+- 2026-11-29 (M2): pilot approved clamp + tow ("turn rate suffers accordingly
+  when clamped") and then the contract economy. Balance probe confirms
+  capture pays ~2x and costs hull the kill line never loses (tier 2:
+  800 cr / hull 100 with bolts vs 1980 cr / hull 58 with ion). WANTED ALIVE
+  killed with bolts pays 248 vs 2080 captured — the punishment reads.
+  Two bugs found by the probe, not by the tests: the disabled bounty was
+  despawning on M1's 22s recovery timer (making runs unresolvable), and the
+  ring platform was chasing an anchor it could never catch. Added
+  tools/check-imports.mjs to CI because the flat bundle scope hides missing
+  sibling imports that only fail in the real ES module graph. 234/234.
